@@ -14,7 +14,7 @@ let sacha, ines, staff;
 ok('installation : onglets, catalogue, dossiers à côté du Sheet', () => {
   assert.strictEqual(g.installer(), 'Installation terminée.'); g.installer(); // relançable
   const c = A('config').config;
-  assert.strictEqual(c.actions.length, 58); assert(c.actions.some(a => a.id === 'rmc' && a.niveau === 2 && a.points === 2)); assert.strictEqual(c.parcours.length, 16); assert.strictEqual(c.antennes.length, 10);
+  assert.strictEqual(c.actions.length, 66); assert(c.actions.some(a => a.id === 'rmc' && a.niveau === 2 && a.points === 2)); assert.strictEqual(c.parcours.length, 18); assert.strictEqual(c.antennes.length, 10);
   assert.strictEqual(new Set(c.antennes.map(a => a.delegation)).size, 4);
   assert(c.parcours.every(p => p.etapes.every(e => c.actions.some(a => a.id === e))), 'étape de parcours inconnue');
   assert.strictEqual(c.actions.filter(a => a.niveau === 2).every(a => a.points === 2), true);
@@ -25,7 +25,7 @@ ok('installation : onglets, catalogue, dossiers à côté du Sheet', () => {
 ok('catalogue : chaque défi dans un seul parcours, termes complets, liens sûrs', () => {
   const c = A('config').config, vus = [].concat(...c.parcours.map(p => p.etapes));
   assert.deepStrictEqual(vus.slice().sort(), c.actions.map(a => a.id).sort());
-  assert(c.parcours.every(p => new Set(p.etapes.map(e => c.actions.find(a => a.id === e).niveau)).size >= 2), 'au moins deux niveaux par parcours');
+  assert(c.parcours.every(p => p.regle === 'tous' || new Set(p.etapes.map(e => c.actions.find(a => a.id === e).niveau)).size >= 2), 'au moins deux niveaux par parcours');
   const sigle = c.actions.concat(c.parcours.map(p => ({ titre: p.nom }))).filter(a => /\b(CA|AG|FDF|TO|PE|CES|EDJ|RMC|COI|NAG|PSSM)\b/.test(a.titre));
   assert.deepStrictEqual(sigle.map(a => a.titre), []);
   const ca = c.actions.find(a => a.id === 'ca1'); assert.strictEqual(ca.lien, 'mailto:ca@concordia.fr'); assert(ca.lienTexte);
@@ -67,7 +67,7 @@ ok('mot de passe : connexion par e-mail ou pseudo, jamais stocké en clair, oubl
   assert(/Trop d'essais/.test(A('entrer', { identifiant: 'force@example.org', mdp: 'x' }).erreur));
 });
 ok('mise à jour : la colonne mot_de_passe se crée toute seule sur un Sheet déjà installé', () => {
-  const g2 = creer(); g2.installer(); const d = g2.sheets['Bénévoles']._data; d.forEach(l => l.splice(7, 1)); assert.strictEqual(d[0].length, 7);
+  const g2 = creer(); g2.installer(); const d = g2.sheets['Bénévoles']._data; d.forEach(l => l.splice(7)); assert.strictEqual(d[0].length, 7);
   g2.appel('demanderCode', { email: 'equipe@example.org' }); const c = g2.mails[0].subject.slice(0, 6);
   assert(g2.appel('connexion', { email: 'equipe@example.org', code: c, mdp: MDP }).jeton);
   assert.strictEqual(d[0][7], 'mot_de_passe'); assert(g2.appel('entrer', { identifiant: 'equipe@example.org', mdp: MDP }).ok);
@@ -191,7 +191,7 @@ ok('adresses @concordia.fr : valident les autres, jamais soi-même, ni « deveni
 ok('quête du mois : bonus fixé à la déclaration, dates, onglet créé tout seul', () => {
   const t = A('entrer', { identifiant: 'tiers', mdp: MDP }).jeton, lea = A('entrer', { identifiant: 'léa', mdp: MDP }).jeton;
   delete g.sheets['Quêtes'];                                   // Sheet installé avant l'arrivée des quêtes
-  assert.deepStrictEqual(A('config').config.quetes, []); assert.deepStrictEqual(g.sheets['Quêtes']._data[0], ['nom', 'action', 'debut', 'fin', 'bonus']);
+  assert.deepStrictEqual(A('config').config.quetes, []); assert.deepStrictEqual(g.sheets['Quêtes']._data[0], ['nom', 'action', 'debut', 'fin', 'bonus', 'nom_en']);
   const d = n => { const x = new Date(); x.setDate(x.getDate() + n); return x; };
   const iso = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
   const fr = x => iso(x).split('-').reverse().join('/');
