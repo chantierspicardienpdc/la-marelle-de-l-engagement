@@ -39,6 +39,10 @@ Dans le dépôt : **Settings > Pages > Deploy from a branch**, branche `main`, d
 - **Hauts faits** : toutes les déclarations. On peut aussi valider à la main en changeant la colonne `statut`.
 - **Réglages > inscription** : `ouverte` (tout le monde peut créer son carnet) ou `liste` (seules les adresses déjà
   présentes dans l'onglet Bénévoles).
+- **Réglages > domaine_validation** : `concordia.fr` par défaut. Toute personne inscrite avec une adresse de ce domaine
+  peut valider les hauts faits des autres, sans toucher à la colonne `role`. Plusieurs domaines : les séparer par une
+  virgule. Vider la valeur désactive la règle. Dans tous les cas, personne ne valide sa propre demande, et « Devenir
+  bénévole référent·e » reste validé par l'équipe salariée (colonne `role`).
 - Les photos validées se rangent toutes seules dans « Validées, réutilisables » ou « Validées, preuve seulement ».
 
 Ne pas renommer les onglets ni les en-têtes de colonnes.

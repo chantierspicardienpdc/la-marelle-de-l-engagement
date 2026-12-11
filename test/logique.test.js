@@ -14,7 +14,7 @@ let sacha, ines, staff;
 ok('installation : onglets, catalogue, dossiers à côté du Sheet', () => {
   assert.strictEqual(g.installer(), 'Installation terminée.'); g.installer(); // relançable
   const c = A('config').config;
-  assert.strictEqual(c.actions.length, 54); assert.strictEqual(c.parcours.length, 9); assert.strictEqual(c.antennes.length, 10);
+  assert.strictEqual(c.actions.length, 55); assert(c.actions.some(a => a.id === 'rmc' && a.niveau === 2 && a.points === 2)); assert.strictEqual(c.parcours.length, 9); assert.strictEqual(c.antennes.length, 10);
   assert.strictEqual(new Set(c.antennes.map(a => a.delegation)).size, 4);
   assert(c.parcours.every(p => p.etapes.every(e => c.actions.some(a => a.id === e))), 'étape de parcours inconnue');
   assert.strictEqual(c.actions.filter(a => a.niveau === 2).every(a => a.points === 2), true);
@@ -129,6 +129,34 @@ ok('vignette : privée tant que non partagée', () => {
   assert.strictEqual(A('vignette', { jeton: t, id: hid }).image, IMG); // validée et réutilisable : visible
   A('declarer', { jeton: sacha, action: 'amis', photo: IMG, vignette: IMG, reutilisable: false });
   assert.strictEqual(A('vignette', { jeton: t, id: A('etat', { jeton: sacha }).miens.amis.id }).ok, false);
+});
+ok('adresses @concordia.fr : valident les autres, jamais soi-même, ni « devenir référent·e »', () => {
+  const reg = g.sheets['Réglages']._data, ben = g.sheets['Bénévoles']._data;
+  assert(reg.some(r => r[0] === 'domaine_validation' && r[1] === 'concordia.fr'));
+  const lea = inscrire('Lea@Concordia.fr', 'Léa', 'Bretagne');
+  const faux = inscrire('lea@concordia.fr.example.org', 'Faux', 'Bretagne');   // domaine qui ressemble : refusé
+  assert.strictEqual(ben.find(r => r[0] === 'lea@concordia.fr')[3], 'bénévole');
+  assert.strictEqual(A('etat', { jeton: lea }).moi.role, 'referent'); assert.strictEqual(A('etat', { jeton: faux }).moi.role, 'benevole');
+  assert.strictEqual(A('file', { jeton: faux }).ok, false);
+  const t = A('entrer', { identifiant: 'tiers', mdp: MDP }).jeton;
+  A('declarer', { jeton: t, action: 'rmc', note: 'RMC de décembre' }); A('declarer', { jeton: lea, action: 'rmc' }); A('declarer', { jeton: t, action: 'referent' });
+  const file = A('file', { jeton: lea }).file, rmc = file.find(x => x.action === 'rmc' && !x.mien);
+  assert.strictEqual(A('decider', { jeton: lea, id: file.find(x => x.mien).id, decision: 'valider' }).ok, false);
+  assert(file.find(x => x.action === 'referent').reserve);
+  assert.strictEqual(A('decider', { jeton: lea, id: file.find(x => x.action === 'referent').id, decision: 'valider' }).ok, false);
+  assert(A('decider', { jeton: lea, id: rmc.id, decision: 'valider' }).ok);
+  assert.strictEqual(A('etat', { jeton: t }).miens.rmc.statut, 'validé'); assert.strictEqual(A('etat', { jeton: t }).points, 2);
+  // l'équipe salariée valide « devenir référent·e » d'une adresse du domaine : le rôle est bien écrit dans la feuille
+  A('declarer', { jeton: lea, action: 'referent' });
+  assert(A('decider', { jeton: staff, id: A('file', { jeton: staff }).file.find(x => x.action === 'referent' && x.pseudo === 'Léa').id, decision: 'valider' }).ok);
+  assert.strictEqual(ben.find(r => r[0] === 'lea@concordia.fr')[3], 'référent·e');
+  ben.find(r => r[0] === 'lea@concordia.fr')[3] = 'bénévole';
+  // réglage : valeur vide = désactivé ; ligne absente = concordia.fr ; plusieurs domaines possibles
+  const ligne = reg.find(r => r[0] === 'domaine_validation');
+  ligne[1] = ''; assert.strictEqual(A('etat', { jeton: lea }).moi.role, 'benevole'); assert.strictEqual(A('file', { jeton: lea }).ok, false);
+  ligne[1] = 'example.net, @Concordia.fr'; assert.strictEqual(A('etat', { jeton: lea }).moi.role, 'referent');
+  reg.splice(reg.indexOf(ligne), 1); assert.strictEqual(A('etat', { jeton: lea }).moi.role, 'referent');
+  reg.push(ligne); ligne[1] = 'concordia.fr';
 });
 ok('trop de demandes de code et déconnexion', () => {
   for (let i = 0; i < 5; i++) A('demanderCode', { email: 'spam@example.org' });
