@@ -1,0 +1,15 @@
+// Serveur local : sert le site et fait tourner Code.gs sur le faux Google. Usage : node test/serveur.js [port]
+const http = require('http'), fs = require('fs'), path = require('path');
+const g = require('./faux-google').creer(); g.installer();
+const site = path.join(__dirname, '../docs'), types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
+http.createServer((req, res) => {
+  const u = req.url.split('?')[0];
+  if (req.method === 'POST' && u === '/api') { let b = ''; req.on('data', c => { b += c; }); req.on('end', () => {
+    res.setHeader('Content-Type', 'application/json'); res.end(g.env.__api.doPost({ postData: { contents: b } }).getContent()); }); return; }
+  if (u === '/__mail') { res.end(JSON.stringify(g.mails[g.mails.length - 1] || null)); return; }
+  if (u === '/__role') { const q = new URL(req.url, 'http://x').searchParams; const sh = g.sheets['Bénévoles']._data; const r = sh.find(x => x[0] === q.get('email')); if (r) r[3] = q.get('role'); res.end('ok'); return; }
+  if (u === '/config.js') { res.setHeader('Content-Type', types['.js']); res.end("window.HF_CONFIG={api:'/api'};"); return; }
+  const f = path.join(site, u === '/' ? 'index.html' : u);
+  if (!f.startsWith(site) || !fs.existsSync(f)) { res.statusCode = 404; res.end('404'); return; }
+  res.setHeader('Content-Type', types[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(res);
+}).listen(Number(process.argv[2]) || 8123, () => console.log('prêt'));

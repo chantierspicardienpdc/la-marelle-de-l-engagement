@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hauts faits · Concordia</title>
+<meta name="description" content="Le carnet des bénévoles Concordia : valide tes actions, gagne des points et fais grandir le compteur collectif.">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,500;0,700;0,800;0,900;1,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="busy" aria-hidden="true"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="ink"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="1.6"/></filter></svg>
+
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="seal" aria-hidden="true">HF</div>
+      <div><h1>Hauts faits</h1><span>Le carnet des bénévoles Concordia</span></div>
+    </div>
+    <div id="me"></div>
+  </header>
+</div>
+
+<nav class="tabs" aria-label="Sections"><div class="inner" id="tabs"></div></nav>
+
+<div class="wrap">
+  <div id="login"></div>
+  <main id="view"><p class="muted">Chargement…</p></main>
+  <footer class="legal">
+    <details><summary>Tes données</summary>
+      <p>Ton adresse e-mail sert uniquement à te connecter. Ton pseudo, ton antenne, tes points et tes favoris sont visibles des autres bénévoles seulement si tu l'acceptes dans ton profil. Tes photos servent de preuve aux référent·es ; Concordia ne les réutilise que si tu coches la case à l'envoi. Pour faire supprimer ton compte ou une photo, écris à ton antenne.</p>
+    </details>
+  </footer>
+</div>
+
+<dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
