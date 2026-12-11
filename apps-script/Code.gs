@@ -9,9 +9,12 @@ const NOMS = {
   actions: 'Actions', parcours: 'Parcours', paliers: 'Paliers', antennes: 'Antennes', reglages: 'Réglages',
   benevoles: 'Bénévoles', hautsfaits: 'Hauts faits', vignettes: 'Vignettes', sessions: 'Sessions'
 };
+// Un parcours réunit jusqu'à 8 défis ; le site les regroupe par niveau.
+const ETAPES_MAX = 8;
+const ETAPES = [1, 2, 3, 4, 5, 6, 7, 8].map(function (n) { return 'etape' + n; });
 const COLONNES = {
-  actions: ['id', 'niveau', 'points', 'titre', 'actif'],
-  parcours: ['nom', 'etape1', 'etape2', 'etape3'],
+  actions: ['id', 'niveau', 'points', 'titre', 'actif', 'lien', 'texte_lien'],
+  parcours: ['nom'].concat(ETAPES),
   paliers: ['seuil', 'nom'],
   antennes: ['antenne', 'delegation'],
   reglages: ['cle', 'valeur'],
@@ -25,6 +28,7 @@ const ROLES = ['bénévole', 'référent·e', 'salarié·e'];
 const STATUT = { attente: 'en attente', valide: 'validé', preciser: 'à préciser', retire: 'retiré' };
 const DOSSIERS = { attente: 'En attente', reutilisables: 'Validées, réutilisables', preuves: 'Validées, preuve seulement' };
 const PREFIXE_IMAGE = 'data:image/jpeg;base64,';
+const POIDS_MAX_PHOTO = 3500000;   // octets ; au-delà, on montre l'aperçu
 const ACTION_REFERENT = 'referent';
 const DOMAINE_PAR_DEFAUT = 'concordia.fr';
 
@@ -241,9 +245,25 @@ const API = {
     const id = S(req.id);
     const h = lire('hautsfaits').find(function (x) { return S(x.id) === id; });
     if (!h) return { image: '' };
-    const libre = h.statut === STATUT.valide && estOui(h.reutilisable);
-    if (h.email !== b.email && !estReferent(b) && !libre) throw refus("Cette photo n'est pas partagée.");
+    exigerDroitPhoto(h, b);
     return { image: indexVignettes()[id] || '' };
+  },
+
+  // La photo telle qu'elle est rangée dans Drive, pour l'affichage en grand. Mêmes droits que la vignette.
+  photo: function (req) {
+    const b = utilisateur(req);
+    const id = S(req.id);
+    const h = lire('hautsfaits').find(function (x) { return S(x.id) === id; });
+    if (!h || !h.photo) return { image: '' };
+    exigerDroitPhoto(h, b);
+    try {
+      const f = DriveApp.getFileById(idFichier(h.photo));
+      if (f.getSize() > POIDS_MAX_PHOTO) throw new Error('fichier trop lourd');
+      return { image: PREFIXE_IMAGE + Utilities.base64Encode(f.getBlob().getBytes()) };
+    } catch (x) {
+      console.warn('Photo illisible dans Drive : ' + x);
+      return { image: indexVignettes()[id] || '', reduite: true };
+    }
   },
 
   file: function (req) {
@@ -331,10 +351,14 @@ function laConfig() {
   lire('reglages').forEach(function (x) { r[S(x.cle)] = x.valeur; });
   return {
     actions: lire('actions').filter(function (a) { return S(a.id) && estOui(a.actif); }).map(function (a) {
-      return { id: S(a.id), niveau: Number(a.niveau) || 1, points: Number(a.points) || 0, titre: S(a.titre) };
+      const lien = lienSur(a.lien);
+      return {
+        id: S(a.id), niveau: Number(a.niveau) || 1, points: Number(a.points) || 0, titre: S(a.titre),
+        lien: lien, lienTexte: lien ? S(a.texte_lien).slice(0, 80) : ''
+      };
     }),
     parcours: lire('parcours').filter(function (p) { return S(p.nom); }).map(function (p) {
-      return { nom: S(p.nom), etapes: [p.etape1, p.etape2, p.etape3].map(S).filter(Boolean) };
+      return { nom: S(p.nom), etapes: ETAPES.map(function (c) { return S(p[c]); }).filter(Boolean) };
     }),
     paliers: lire('paliers').map(function (p) { return { seuil: Number(p.seuil) || 0, nom: S(p.nom) }; })
       .sort(function (x, y) { return x.seuil - y.seuil; }),
@@ -440,6 +464,16 @@ function mdpCorrect(mdp, stocke) {
   return diff === 0;
 }
 
+// Lien d'un défi : une adresse https ou une adresse e-mail, rien d'autre.
+function lienSur(v) {
+  v = S(v);
+  if (/^[^\s@<>"':]+@[^\s@<>"']+\.[a-z]{2,}$/i.test(v)) return 'mailto:' + v;
+  return /^(https:\/\/|mailto:)[^\s<>"']+$/i.test(v) ? v : '';
+}
+function exigerDroitPhoto(h, b) {
+  const libre = h.statut === STATUT.valide && estOui(h.reutilisable);
+  if (h.email !== b.email && !estReferent(b) && !libre) throw refus("Cette photo n'est pas partagée.");
+}
 function exigerReferent(b) { if (!estReferent(b)) throw refus('Cette page est réservée aux référent·es.'); }
 function estSalarie(b) { return /^s/i.test(S(b.role)); }
 function aRoleReferent(b) { return /^[rs]/i.test(S(b.role)); }
@@ -634,73 +668,84 @@ function listeDeroulante(k, colonne, valeurs) {
 /* Contenu de départ, tiré du document « Actions bénévoles - répertoire ». Tout se modifie ensuite dans le Sheet. */
 const SEMIS = {
   actions: [
-    ['gateau', 1, "Rencontrer l'équipe (salariée, volontaire, bénévole) autour d'un gâteau, voire APPORTER un gâteau !"],
-    ['reseaux', 1, "S'abonner à nos réseaux sociaux et repartager une publication"],
-    ['adherer', 1, "Adhérer à l'association"],
-    ['amis', 1, 'Parler de Concordia et de ses actions à 3 ami·es'],
-    ['ca1', 1, 'Rencontrer un·e membre du CA'],
-    ['fdf1', 1, 'Rencontrer un·e membre de la FDF'],
-    ['atelier1', 1, 'Participer à un atelier Concordia'],
-    ['vieasso', 1, 'Organiser un événement de vie associative'],
-    ['textes', 1, 'Prendre connaissance des textes (TO, PE)'],
-    ['coupdemain', 1, "Aider l'équipe : ranger le garage, trier les couverts, démonter un chantier…"],
-    ['noms', 1, 'Trouver des noms aux projets chantiers'],
-    ['drapeau', 1, "Créer le drapeau, la mascotte et l'hymne de l'asso"],
-    ['espacepublic', 1, "Réaliser des actions visibles dans l'espace public : collages, dessins à la craie…"],
-    ['bookcrossing', 1, 'Organiser un bookcrossing pour créer une bibliothèque Concordia'],
-    ['visiteville', 1, 'Faire visiter la ville aux volontaires CES nouvellement arrivé·es'],
-    ['temoinces', 1, "Témoigner lors de sessions CES prépa départ (quand on a déjà fait un CES)"],
-    ['accueil', 2, 'Accueillir les nouvelleux bénévoles'],
-    ['valoriser', 2, 'Valoriser les projets Concordia sur les réseaux sociaux, le site internet…'],
-    ['adherer3', 2, "Faire adhérer 3 personnes à l'association"],
-    ['ag', 2, "Venir et participer à l'AG"],
-    ['visiteprojet', 2, 'Visiter un projet (européen, chantier, participation des jeunes…)'],
-    ['ca2', 2, 'Assister ou participer à un CA'],
-    ['fdf2', 2, 'Assister ou participer à une session FDF'],
-    ['partager', 2, 'Partager un sujet qui nous est cher ou qui nous touche (documentaire, série, livre, article…)'],
-    ['atelier2', 2, 'Organiser un atelier Concordia : ciné-débat, cleanwalk…'],
-    ['don', 2, 'Faire un don (en argent, en nature, en temps…)'],
-    ['chiner', 2, 'Chiner pour Concordia'],
-    ['elu', 2, 'Parler de Concordia à un·e élu·e de sa commune'],
-    ['inspirer', 2, "Inspirer en témoignant de son parcours auprès de volontaires ou d'autres bénévoles"],
-    ['representer', 2, 'Représenter Concordia sur des évènements (forums…)'],
-    ['tutorer', 2, 'Tutorer un·e ou des volontaires'],
-    ['instances', 2, "Participer à d'autres instances de Concordia (par exemple NAG et COI de l'Alliance)"],
-    ['recurrent', 2, 'Instaurer un évènement récurrent (café des langues)'],
-    ['crepes', 2, 'Organiser une vente de crêpes'],
-    ['mentorfr', 2, "Être mentor pour l'apprentissage du français auprès d'un·e volontaire CES"],
-    ['communauteces', 2, 'Animer la communauté des CES envoi partout en Europe, ou de retour en France'],
-    ['pssm', 2, 'Se former au PSSM'],
-    ['rmc', 2, 'Participer à une RMC'],
-    ['recruter', 3, 'Développer des moyens pour trouver de nouvelleux bénévoles'],
-    ['animer', 3, 'Animer bénévolement un projet ou un chantier'],
-    ['mecenes', 3, 'Chercher des mécènes ou des legs'],
-    ['ag3', 3, "Aider à l'organisation de l'AG"],
-    ['workshop', 3, 'Animer un workshop sur un projet ou un chantier'],
-    ['ca3', 3, "Se présenter et s'engager au CA"],
-    ['fdf3', 3, "S'engager à la FDF et devenir formateurice"],
-    ['reflexion', 3, 'Ouvrir une réflexion sur un sujet qui nous tient à cœur et la concrétiser en projet (EDJ, training course…)'],
-    ['caritatif', 3, "Organiser un évènement « caritatif » d'ampleur (course de baignoires, Pimp ton caddie…)"],
-    ['projet', 3, 'Construire son projet pour s\'engager (CES, Service Civique, chantier international)'],
-    ['municipales', 3, 'Se présenter aux élections municipales'],
-    ['plaidoyer', 3, 'Écrire un plaidoyer ou porter une pétition'],
-    ['assoscool', 3, 'Bonus : fonder le coollectif « Les Assos Cool » pour alerter sur le fait que les assos… coulent'],
-    ['calendriers', 3, 'Faire du porte-à-porte pour vendre des calendriers Concordia'],
-    ['concert', 3, 'Organiser un concert'],
-    ['santementale', 3, 'Mettre en place des actions bénévoles pour sensibiliser à la santé mentale (en école, etc.)'],
-    [ACTION_REFERENT, 3, 'Devenir bénévole référent·e et valider les hauts faits des autres']
-  ].map(function (a) { return [a[0], a[1], a[1], a[2], 'oui']; }),
+    ["gateau", 1, "Rencontrer l'équipe (salariée, volontaire, bénévole) autour d'un gâteau, voire APPORTER un gâteau !", "https://www.concordia.fr/notre-association/nos-equipes/", "Trouver mon antenne"],
+    ["reseaux", 1, "S'abonner à nos réseaux sociaux et repartager une publication", "https://www.instagram.com/concordiafrance", "Notre Instagram"],
+    ["adherer", 1, "Adhérer à l'association", "https://www.concordia.fr/notre-association/adherer-a-concordia/", "Adhérer à Concordia"],
+    ["amis", 1, "Parler de Concordia et de ses actions à 3 ami·es"],
+    ["ca1", 1, "Rencontrer un·e membre du Conseil d'administration", "mailto:ca@concordia.fr", "Écrire au Conseil d'administration"],
+    ["fdf1", 1, "Rencontrer un·e membre de la Formation de formateurices", "https://www.concordia.fr/delegation-regionale/formation-de-formateurices/", "La Formation de formateurices"],
+    ["atelier1", 1, "Participer à un atelier Concordia"],
+    ["vieasso", 1, "Organiser un événement de vie associative"],
+    ["textes", 1, "Lire le texte d'orientation et le projet éducatif", "https://www.concordia.fr/notre-association/notre-projet/", "Les textes de l'association"],
+    ["coupdemain", 1, "Aider l'équipe : ranger le garage, trier les couverts, démonter un chantier…", "https://www.concordia.fr/notre-association/nos-equipes/", "Trouver mon antenne"],
+    ["noms", 1, "Trouver des noms aux projets chantiers"],
+    ["drapeau", 1, "Créer le drapeau, la mascotte et l'hymne de l'asso"],
+    ["espacepublic", 1, "Réaliser des actions visibles dans l'espace public : collages, dessins à la craie…"],
+    ["bookcrossing", 1, "Organiser un bookcrossing pour créer une bibliothèque Concordia"],
+    ["visiteville", 1, "Faire visiter la ville aux volontaires du Corps européen de solidarité nouvellement arrivé·es", "https://youth.europa.eu/go-abroad/volunteering/opportunities_en", "Les missions du Corps européen de solidarité"],
+    ["temoinces", 1, "Témoigner lors des sessions de préparation au départ du Corps européen de solidarité (quand on y a déjà participé)", "https://youth.europa.eu/go-abroad/volunteering/opportunities_en", "Les missions du Corps européen de solidarité"],
+    ["projetasso", 1, "Lire le projet associatif", "https://www.concordia.fr/wp-content/uploads/2022/05/PROJET-ASSOCIATIF-CONCORDIA.pdf", "Lire le projet associatif"],
+    ["accueil", 2, "Accueillir les nouvelleux bénévoles", "https://www.concordia.fr/notre-association/nos-equipes/", "Trouver mon antenne"],
+    ["valoriser", 2, "Valoriser les projets Concordia sur les réseaux sociaux, le site internet…"],
+    ["adherer3", 2, "Faire adhérer 3 personnes à l'association", "https://www.concordia.fr/notre-association/adherer-a-concordia/", "Adhérer à Concordia"],
+    ["ag", 2, "Venir et participer à l'Assemblée générale", "https://www.concordia.fr/notre-association/notre-projet/", "Les documents des assemblées générales"],
+    ["visiteprojet", 2, "Visiter un projet (européen, chantier, participation des jeunes…)"],
+    ["ca2", 2, "Assister ou participer à un Conseil d'administration", "https://www.concordia.fr/delegation-regionale/conseil-dadministration/", "Le Conseil d'administration"],
+    ["fdf2", 2, "Assister ou participer à une session de la Formation de formateurices", "https://www.concordia.fr/delegation-regionale/formation-de-formateurices/", "La Formation de formateurices"],
+    ["partager", 2, "Partager un sujet qui nous est cher ou qui nous touche (documentaire, série, livre, article…)"],
+    ["atelier2", 2, "Organiser un atelier Concordia : ciné-débat, cleanwalk…"],
+    ["don", 2, "Faire un don (en argent, en nature, en temps…)"],
+    ["chiner", 2, "Chiner pour Concordia"],
+    ["elu", 2, "Parler de Concordia à un·e élu·e de sa commune"],
+    ["inspirer", 2, "Inspirer en témoignant de son parcours auprès de volontaires ou d'autres bénévoles"],
+    ["representer", 2, "Représenter Concordia sur des évènements (forums…)"],
+    ["tutorer", 2, "Tutorer un·e ou des volontaires"],
+    ["instances", 2, "Participer à d'autres instances (par exemple les Groupes d'action nécessaires ou les Communautés d'intérêt de l'Alliance)", "https://www.concordia.fr/notre-association/nos-reseaux-a-linternational/", "Nos réseaux internationaux"],
+    ["recurrent", 2, "Instaurer un évènement récurrent (café des langues)"],
+    ["crepes", 2, "Organiser une vente de crêpes"],
+    ["mentorfr", 2, "Être mentor pour l'apprentissage du français auprès d'un·e volontaire du Corps européen de solidarité", "https://youth.europa.eu/go-abroad/volunteering/opportunities_en", "Les missions du Corps européen de solidarité"],
+    ["communauteces", 2, "Animer la communauté des volontaires du Corps européen de solidarité, parti·es en Europe ou de retour en France", "https://youth.europa.eu/go-abroad/volunteering/opportunities_en", "Les missions du Corps européen de solidarité"],
+    ["pssm", 2, "Se former aux Premiers secours en santé mentale"],
+    ["rmc", 2, "Participer à une Réunion multi-collèges"],
+    ["creerto", 2, "Participer à la création du texte d'orientation", "https://www.concordia.fr/wp-content/uploads/2026/07/TO-2026-2029-avec-mise-en-forme.pdf", "Le texte d'orientation 2026-2029"],
+    ["recruter", 3, "Développer des moyens pour trouver de nouvelleux bénévoles"],
+    ["animer", 3, "Animer bénévolement un projet ou un chantier", "https://www.concordia.fr/sengager/devenir-animateur%c2%b7rice-de-chantier/", "Devenir animateur·rice de chantier"],
+    ["mecenes", 3, "Chercher des mécènes ou des legs"],
+    ["ag3", 3, "Aider à l'organisation de l'Assemblée générale"],
+    ["workshop", 3, "Animer un workshop sur un projet ou un chantier"],
+    ["ca3", 3, "Se présenter et s'engager au Conseil d'administration", "https://www.concordia.fr/delegation-regionale/conseil-dadministration/", "Le Conseil d'administration"],
+    ["fdf3", 3, "S'engager à la Formation de formateurices et devenir formateurice", "https://www.concordia.fr/delegation-regionale/formation-de-formateurices/", "La Formation de formateurices"],
+    ["reflexion", 3, "Ouvrir une réflexion sur un sujet qui nous tient à cœur et la concrétiser en projet (échange de jeunes, training course…)", "https://www.concordia.fr/sengager/echange-de-jeunes-erasmus/", "Les échanges de jeunes"],
+    ["caritatif", 3, "Organiser un évènement « caritatif » d'ampleur (course de baignoires, Pimp ton caddie…)"],
+    ["projet", 3, "Construire son projet pour s'engager (Corps européen de solidarité, Service Civique, chantier international)", "https://www.concordia.fr/sengager/", "Toutes les façons de s'engager"],
+    ["municipales", 3, "Se présenter aux élections municipales"],
+    ["plaidoyer", 3, "Écrire un plaidoyer ou porter une pétition"],
+    ["assoscool", 3, "Bonus : fonder le coollectif « Les Assos Cool » pour alerter sur le fait que les assos… coulent"],
+    ["calendriers", 3, "Faire du porte-à-porte pour vendre des calendriers Concordia"],
+    ["concert", 3, "Organiser un concert"],
+    ["santementale", 3, "Mettre en place des actions bénévoles pour sensibiliser à la santé mentale (en école, etc.)"],
+    ["statuts", 3, "Proposer une réécriture des statuts"],
+    [ACTION_REFERENT, 3, "Devenir bénévole référent·e et valider les hauts faits des autres"]
+  ].map(function (a) { return [a[0], a[1], a[1], a[2], 'oui', a[3] || '', a[4] || '']; }),
   parcours: [
-    ['Accueil', 'gateau', 'accueil', 'recruter'],
-    ['Adhésion et soutien', 'adherer', 'adherer3', 'mecenes'],
-    ['Assemblée générale', 'amis', 'ag', 'ag3'],
-    ["Conseil d'administration", 'ca1', 'ca2', 'ca3'],
-    ['Formation (FDF)', 'fdf1', 'fdf2', 'fdf3'],
-    ['Idées et débats', 'atelier1', 'partager', 'reflexion'],
-    ["Organisation d'événements", 'vieasso', 'atelier2', 'caritatif'],
-    ['Citoyenneté', 'textes', 'elu', 'municipales'],
-    ['Faire rayonner les projets', 'reseaux', 'valoriser', 'animer']
-  ],
+    ["Accueil", "gateau", "accueil", "recruter"],
+    ["Adhésion et soutien", "adherer", "adherer3", "mecenes"],
+    ["Assemblée générale et instances", "amis", "ag", "ag3", "rmc", "instances"],
+    ["Conseil d'administration", "ca1", "ca2", "ca3"],
+    ["Formation de formateurices", "fdf1", "fdf2", "fdf3"],
+    ["Idées et débats", "atelier1", "partager", "reflexion"],
+    ["Organisation d'événements", "vieasso", "atelier2", "caritatif"],
+    ["Citoyenneté", "textes", "elu", "municipales"],
+    ["Faire rayonner les projets", "reseaux", "valoriser", "animer"],
+    ["Textes fondateurs", "projetasso", "creerto", "statuts"],
+    ["Volontariat européen", "visiteville", "mentorfr", "projet", "temoinces", "communauteces", "tutorer"],
+    ["Faire connaître Concordia", "noms", "representer", "plaidoyer", "drapeau", "espacepublic", "assoscool"],
+    ["Vie de l'antenne", "coupdemain", "recurrent", ACTION_REFERENT, "bookcrossing"],
+    ["Collecte de fonds", "don", "calendriers", "chiner", "crepes", "concert"],
+    ["Sur le terrain", "visiteprojet", "workshop", "inspirer"],
+    ["Santé mentale", "pssm", "santementale"]
+  ].map(function (p) { while (p.length < 1 + ETAPES_MAX) p.push(''); return p; }),
+
   paliers: [[0, 'Nouvelle recrue'], [5, 'Coup de main'], [12, 'Bâtisseureuse'], [25, "Pilier de l'asso"], [45, 'Légende de Concordia']],
   antennes: [
     ['Île-de-France', 'Siège national'],

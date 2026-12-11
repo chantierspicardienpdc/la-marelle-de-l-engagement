@@ -19,6 +19,7 @@ let jeton = garde.get('hf_jeton');
 let FILE = null, COLL = null;
 const VIG = {};          // vignettes déjà chargées
 let filtre = { lvl: 0, st: 'all', q: '' };
+let filtreP = { av: 'all', q: '' };   // parcours
 const sansAccent = x => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 let login = { etape: 'entrer', email: '', code: '', motif: 'creer' };
 let hit = null, occupe = 0, brouillon = null;
@@ -58,14 +59,15 @@ function stamp(id, big) {
   if (st === 'pending') return `<span class="stamp wait${cls}"><b>En<br>attente</b></span>`;
   return `<span class="stamp no"><b>À revoir</b></span>`;
 }
-function photoBox(niveau, image, alt) {
+function photoBox(niveau, image, alt, id, legende) {
+  if (image && id) return `<button type="button" class="ph l${niveau}" data-act="zoom" data-v="${esc(id)}" data-legende="${esc(legende || '')}" aria-label="${esc(alt || 'Photo')}. Afficher en grand"><img src="${esc(image)}" alt=""></button>`;
   if (image) return `<div class="ph l${niveau}"><img src="${esc(image)}" alt="${esc(alt || 'Photo')}"></div>`;
   return `<div class="ph" style="background:var(--card)">Sans photo</div>`;
 }
 function maPhoto(id) {
   const m = E.miens[id]; if (!m || !m.photo) return '';
-  if (VIG[m.id]) return photoBox(A[id].niveau, VIG[m.id], 'Ta photo');
-  api('vignette', { id: m.id }).then(j => { VIG[m.id] = j.image || ' '; const el = document.querySelector(`[data-vig="${m.id}"]`); if (el && j.image) el.outerHTML = photoBox(A[id].niveau, j.image, 'Ta photo'); }).catch(() => {});
+  if (VIG[m.id]) return photoBox(A[id].niveau, VIG[m.id], 'Ta photo', m.id, A[id].titre);
+  api('vignette', { id: m.id }).then(j => { VIG[m.id] = j.image || ' '; const el = document.querySelector(`[data-vig="${m.id}"]`); if (el && j.image) el.outerHTML = photoBox(A[id].niveau, j.image, 'Ta photo', m.id, A[id].titre); }).catch(() => {});
   return `<div class="ph l${A[id].niveau}" data-vig="${esc(m.id)}">Chargement de la photo…</div>`;
 }
 
@@ -109,6 +111,33 @@ function optionsAntennes(sel) {
   return Object.keys(groupes).map(d => `<optgroup label="${esc(d)}">${groupes[d].map(n => `<option${n === sel ? ' selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>`).join('');
 }
 function connecter(j) { jeton = j.jeton; garde.set('hf_jeton', jeton); prendreEtat(j); login = { etape: 'entrer', email: '', code: '', motif: 'creer' }; toast(`Bienvenue, ${E.moi.pseudo} !`); render(); }
+
+// Un parcours regroupe ses défis par niveau ; le badge demande un défi validé dans chaque niveau présent.
+function avancement(p) {
+  const ids = p.etapes.filter(id => A[id]);
+  const niveaux = [1, 2, 3].map(l => ({ l: l, ids: ids.filter(id => A[id].niveau === l) })).filter(n => n.ids.length);
+  const faits = niveaux.filter(n => n.ids.some(id => statusOf(id) === 'ok')).length;
+  const fini = niveaux.length > 0 && faits === niveaux.length;
+  return { niveaux: niveaux, faits: faits, fini: fini, etat: fini ? 'fini' : ids.some(id => statusOf(id) !== 'todo') ? 'cours' : 'neuf' };
+}
+function listeParcours() {
+  const mots = sansAccent(filtreP.q).split(/\s+/).filter(Boolean);
+  const actif = filtreP.av !== 'all' || mots.length;
+  const vus = C.parcours.map(p => ({ p: p, av: avancement(p) })).filter(x => {
+    if (!x.av.niveaux.length || (filtreP.av !== 'all' && x.av.etat !== filtreP.av)) return false;
+    const texte = sansAccent(x.p.nom + ' ' + x.p.etapes.map(id => A[id] ? A[id].titre : '').join(' '));
+    return mots.every(m => texte.includes(m));
+  });
+  const bilan = !actif ? '' : `<p class="bilan" role="status">${vus.length ? `${pl(vus.length, 'parcours', 'parcours')} sur ${C.parcours.length}` : 'Aucun parcours ne correspond.'} <button type="button" class="link" data-act="raz">Tout réafficher</button></p>`;
+  return bilan + `<div class="paths">${vus.map(x => {
+    const av = x.av;
+    return `<article class="path${av.fini ? ' done' : ''}"><header><h3>${esc(x.p.nom)}</h3><span class="state num">${av.fini ? 'Badge obtenu' : E ? `${av.faits} / ${pl(av.niveaux.length, 'niveau', 'niveaux')}` : pl(x.p.etapes.filter(id => A[id]).length, 'défi')}</span></header>
+    <ol class="steps">${av.niveaux.map(n => {
+      const ok = n.ids.some(id => statusOf(id) === 'ok'), pend = !ok && n.ids.some(id => statusOf(id) === 'pending');
+      return `<li class="l${n.l} ${ok ? 'ok' : pend ? 'pend' : ''}"><span class="dot" aria-hidden="true">${n.l}</span><span>${n.ids.length > 1 ? `<span class="choix">${esc(C.niveaux[n.l])} · un défi au choix</span>` : ''}${n.ids.map(id => { const a = A[id], st = statusOf(id);
+        return `<span class="d"><button type="button" data-act="open" data-v="${esc(id)}">${esc(a.titre)}</button><span class="s">${pl(a.points, 'point')} · ${st === 'ok' ? 'validé' : st === 'pending' ? 'en attente' : st === 'refused' ? 'à compléter' : 'à faire'}</span></span>`; }).join('')}</span></li>`; }).join('')}</ol></article>`;
+  }).join('')}</div>`;
+}
 
 function listeDefis() {
   const mots = sansAccent(filtre.q).split(/\s+/).filter(Boolean);
@@ -164,20 +193,20 @@ const VIEWS = {
   } },
 
   parcours: { label: 'Parcours', render() {
-    return `<div class="section"><h2>Parcours</h2><p class="lead">Certaines actions se suivent : on rencontre, on participe, puis on s'engage. Terminer toutes les étapes d'un parcours donne son badge.</p></div>
-    <div class="paths">${C.parcours.map(p => {
-      const etapes = p.etapes.filter(id => A[id]);
-      const n = etapes.filter(id => statusOf(id) === 'ok').length, fini = etapes.length > 0 && n === etapes.length;
-      return `<article class="path${fini ? ' done' : ''}"><header><h3>${esc(p.nom)}</h3><span class="state num">${fini ? 'Badge obtenu' : n + ' / ' + etapes.length}</span></header>
-      <ol class="steps">${etapes.map(id => { const a = A[id], st = statusOf(id);
-        return `<li class="l${a.niveau} ${st === 'ok' ? 'ok' : st === 'pending' ? 'pend' : ''}"><span class="dot" aria-hidden="true">${a.niveau}</span><span><button type="button" data-act="open" data-v="${esc(id)}">${esc(a.titre)}</button><span class="s">${pl(a.points, 'point')} · ${st === 'ok' ? 'validé' : st === 'pending' ? 'en attente' : 'à faire'}</span></span></li>`; }).join('')}</ol></article>`;
-    }).join('')}</div>`;
+    const avF = { all: 'Tous', neuf: 'Non commencés', cours: 'Commencés', fini: 'Terminés' };
+    if (!E) filtreP.av = 'all';
+    return `<div class="section"><h2>Parcours</h2><p class="lead">Chaque défi appartient à un parcours : on découvre, on participe, puis on s'engage. Valide au moins un défi par niveau pour obtenir le badge du parcours.</p></div>
+    <div class="filters" role="search" aria-label="Filtrer les parcours">
+      <div class="field f-q"><label for="p-q">Recherche</label><input type="search" id="p-q" value="${esc(filtreP.q)}" placeholder="Accueil, crêpes, statuts…" autocomplete="off" enterkeyhint="search"></div>
+      ${E ? `<div class="field"><label for="p-av">Avancement</label><select id="p-av">${Object.keys(avF).map(k => `<option value="${k}"${filtreP.av === k ? ' selected' : ''}>${avF[k]}</option>`).join('')}</select></div>` : ''}
+    </div>
+    <div id="parcours-liste">${listeParcours()}</div>`;
   } },
 
   profil: { label: 'Profil', prive: true, render() {
     const p = E.points, i = palier(p), moi = E.moi;
     const done = Object.keys(E.miens).filter(id => statusOf(id) === 'ok' && A[id]).sort((x, y) => E.miens[y].date.localeCompare(E.miens[x].date));
-    const badges = C.parcours.filter(x => { const e = x.etapes.filter(id => A[id]); return e.length && e.every(id => statusOf(id) === 'ok'); });
+    const badges = C.parcours.filter(x => avancement(x).fini);
     const favs = moi.favoris.filter(id => statusOf(id) === 'ok' && A[id]);
     const slots = [0, 1, 2].map(k => {
       const id = favs[k];
@@ -227,7 +256,7 @@ const VIEWS = {
     </section>
     <section class="section"><h3>Photothèque</h3>
       <p class="small muted">Les dernières photos validées dont l'auteur·ice a autorisé la réutilisation. L'équipe retrouve les originaux dans le Drive.</p>
-      ${c.galerie.length ? `<div class="photos">${c.galerie.map(g => `<figure class="photo">${photoBox((A[g.action] || {}).niveau || 1, g.image, 'Photo de ' + g.pseudo)}<figcaption><strong>${esc(g.pseudo)}</strong> · ${fmt(g.date)}<br><span class="muted">${esc(g.titre)}</span></figcaption></figure>`).join('')}</div>` : `<p class="muted">Pas encore de photo partagée.</p>`}
+      ${c.galerie.length ? `<div class="photos">${c.galerie.map(g => `<figure class="photo">${photoBox((A[g.action] || {}).niveau || 1, g.image, 'Photo de ' + g.pseudo, g.id, g.pseudo + ' · ' + g.titre)}<figcaption><strong>${esc(g.pseudo)}</strong> · ${fmt(g.date)}<br><span class="muted">${esc(g.titre)}</span></figcaption></figure>`).join('')}</div>` : `<p class="muted">Pas encore de photo partagée.</p>`}
     </section>
     <section class="section"><h3>Les bénévoles</h3>
       ${c.benevoles.length ? `<div class="people">${c.benevoles.map(b => { const fav = b.favoris.filter(id => A[id]);
@@ -240,7 +269,7 @@ const VIEWS = {
     return `<div class="section"><h2>À valider</h2><p class="lead">${FILE.length ? `${pl(FILE.length, 'demande')} en attente. Un clic suffit : les points sont crédités et le tampon apparaît dans le carnet de la personne.` : 'Aucune demande en attente. Beau travail.'}</p></div>
     <div class="queue">${FILE.map(x => { const niv = (A[x.action] || {}).niveau || 1;
       const bloque = x.mien ? "C'est ta demande : un·e autre référent·e doit la valider." : x.reserve ? "Seule l'équipe salariée valide ce haut fait." : '';
-      return `<article class="sub l${niv}">${photoBox(niv, x.image, 'Photo envoyée par ' + x.pseudo)}<div>
+      return `<article class="sub l${niv}">${photoBox(niv, x.image, 'Photo envoyée par ' + x.pseudo, x.id, x.pseudo + ' · ' + x.titre)}<div>
         <p class="meta">${esc(x.pseudo)} · Antenne ${esc(x.antenne)} · ${fmtLong(x.date)}</p>
         <p class="t">${esc(x.titre)}</p>
         ${x.note ? `<blockquote>« ${esc(x.note)} »</blockquote>` : ''}
@@ -263,6 +292,8 @@ function openSheet(id) {
   const m = E && E.miens[id], st = statusOf(id), d = $('#sheet');
   brouillon = null;
   const head = `<div class="head"><div><div class="lvl">${esc(C.niveaux[a.niveau])} · ${pl(a.points, 'point')}</div><h3 id="sheet-title">${esc(a.titre)}</h3></div><button type="button" class="x" data-act="close" aria-label="Fermer">×</button></div>`;
+  const lien = /^(https:\/\/|mailto:)/i.test(a.lien || '') ? a.lien : '', courriel = /^mailto:/i.test(lien) ? lien.slice(7).split('?')[0] : '';
+  const aide = !lien ? '' : `<p class="ressource"><a class="btn" href="${esc(lien)}"${courriel ? '' : ' target="_blank" rel="noopener"'}>${esc(a.lienTexte || (courriel ? 'Écrire un message' : 'En savoir plus'))}<span aria-hidden="true">${courriel ? '' : ' ↗'}</span></a>${courriel ? `<span class="small muted">${esc(courriel)}</span>` : ''}</p>`;
   let body;
   if (!E) {
     body = `<p class="muted">Connecte-toi pour déclarer ce haut fait et gagner ${pl(a.points, 'point')}.</p><div class="acts"><button type="button" class="btn pri" data-act="go-login">Me connecter</button></div>`;
@@ -275,14 +306,17 @@ function openSheet(id) {
   } else {
     body = `${st === 'refused' ? `<p class="tip"><strong>Message de la personne référente :</strong> ${esc(m.message)}</p>` : ''}
       <form id="f" class="section" style="gap:14px">
-        <div class="field"><label for="f-photo">Une photo, si possible</label><input type="file" id="f-photo" accept="image/*"><div id="f-prev"></div></div>
+        <div class="field"><span class="lab" id="f-photo-lab">Une photo, si possible</span>
+          <div class="acts photo-choix" role="group" aria-labelledby="f-photo-lab"><button type="button" class="btn cam" data-act="photo-cam">Prendre une photo</button><button type="button" class="btn" data-act="photo-fichier">Choisir une image</button></div>
+          <input type="file" id="f-cam" accept="image/*" capture="environment" hidden><input type="file" id="f-photo" accept="image/*" hidden>
+          <div id="f-prev"></div></div>
         <div class="field"><label for="f-note">Raconte en une phrase</label><textarea id="f-note" rows="2" maxlength="300" placeholder="Où, quand, avec qui ?">${st === 'refused' ? esc(m.note) : ''}</textarea></div>
         <label class="check" for="f-consent"><input type="checkbox" id="f-consent"><span>J'autorise Concordia à réutiliser cette photo (site, réseaux sociaux, rapport d'activité). <span class="muted">Sans cette case, elle sert seulement de preuve.</span></span></label>
         <p class="tip">Pense à demander l'accord des personnes visibles. Et si tu partages ton défi sur tes réseaux, tague Concordia.</p>
         <div class="acts"><button type="submit" class="btn pri" id="f-send">Envoyer pour validation</button><button type="button" class="btn" data-act="close">Annuler</button></div>
       </form>`;
   }
-  d.innerHTML = `<div class="sheet l${a.niveau}" data-id="${esc(id)}">${head}${body}</div>`;
+  d.innerHTML = `<div class="sheet l${a.niveau}" data-id="${esc(id)}">${head}${aide}${body}</div>`;
   if (!d.open) d.showModal();
 }
 function openAsk(hid) {
@@ -292,6 +326,27 @@ function openAsk(hid) {
     <form id="f-ask" data-id="${esc(hid)}" class="section" style="gap:14px"><div class="field"><label for="a-msg">Ton message</label><textarea id="a-msg" rows="3" maxlength="300">Peux-tu ajouter une photo ou préciser en une phrase ce que tu as fait ?</textarea></div>
     <div class="acts"><button type="submit" class="btn pri">Envoyer</button><button type="button" class="btn" data-act="close">Annuler</button></div></form></div>`;
   if (!d.open) d.showModal();
+}
+
+/* ---------- photo en grand ---------- */
+const GRAND = {};        // photos d'origine déjà chargées
+async function openZoom(id, el) {
+  const z = $('#zoom'), vue = el.querySelector('img'), apercu = vue ? vue.src : '', legende = el.dataset.legende || '';
+  const ratio = vue && vue.naturalHeight ? (vue.naturalWidth / vue.naturalHeight).toFixed(4) : '1.3333';   // l'aperçu a les proportions de l'original
+  z.dataset.id = id;
+  z.innerHTML = `<figure class="zoom"><button type="button" class="x" data-act="zoom-close" aria-label="Fermer la photo">×</button>
+    <img src="${esc(GRAND[id] || apercu)}" alt="${esc(legende || 'Photo')}"${GRAND[id] ? '' : ' class="flou"'} style="--r:${ratio}" data-act="zoom-close">
+    <figcaption>${legende ? `<strong>${esc(legende)}</strong>` : ''}<span id="zoom-etat" role="status">${GRAND[id] ? '' : 'Chargement de la photo en grand…'}</span></figcaption></figure>`;
+  if (!z.open) z.showModal();
+  if (GRAND[id]) return;
+  let j = null;
+  try { j = await api('photo', { id: id }); } catch (_) {}
+  if (j && j.image && !j.reduite) GRAND[id] = j.image;
+  if (z.dataset.id !== id || !z.open) return;
+  const img = z.querySelector('img'), etat = $('#zoom-etat');
+  if (GRAND[id]) { img.src = GRAND[id]; etat.textContent = ''; }
+  else etat.textContent = "La photo d'origine n'est pas disponible : voici l'aperçu.";
+  img.classList.remove('flou');
 }
 
 /* ---------- photos : réduites avant l'envoi ---------- */
@@ -329,9 +384,14 @@ document.addEventListener('click', async e => {
   const v = el.dataset.v, d = $('#sheet');
   try {
     switch (el.dataset.act) {
-      case 'raz': filtre = { lvl: 0, st: 'all', q: '' }; break;
+      case 'raz': if (route() === 'parcours') filtreP = { av: 'all', q: '' }; else filtre = { lvl: 0, st: 'all', q: '' }; break;
       case 'open': openSheet(v); return;
       case 'close': d.close(); return;
+      case 'photo-cam': $('#f-cam').click(); return;
+      case 'photo-fichier': $('#f-photo').click(); return;
+      case 'photo-retirer': brouillon = null; $('#f-prev').innerHTML = ''; return;
+      case 'zoom': openZoom(v, el); return;
+      case 'zoom-close': $('#zoom').close(); return;
       case 'go-login': d.close(); window.scrollTo(0, 0); { const i = $('#l-ident') || $('#l-mail') || $('#l-code') || $('#l-pseudo') || $('#l-nmdp'); if (i) i.focus(); } return;
       case 'login-retour': login.etape = 'mail'; renderLogin(); return;
       case 'login-entrer': login.etape = 'entrer'; renderLogin(); return;
@@ -352,20 +412,25 @@ function filtrer(e) {
   if (t.id === 'f-q') filtre.q = t.value.slice(0, 60);
   else if (t.id === 'f-lvl') filtre.lvl = +t.value;
   else if (t.id === 'f-st') filtre.st = t.value;
+  else if (t.id === 'p-q') filtreP.q = t.value.slice(0, 60);
+  else if (t.id === 'p-av') filtreP.av = t.value;
   else return;
-  const l = $('#defis-liste'); if (l) l.innerHTML = listeDefis();
+  const l = $('#defis-liste'), p = $('#parcours-liste');
+  if (l) l.innerHTML = listeDefis();
+  if (p) p.innerHTML = listeParcours();
 }
 document.addEventListener('input', filtrer);
 document.addEventListener('change', filtrer);
 document.addEventListener('change', async e => {
-  if (e.target.id !== 'f-photo') return;
+  if (e.target.id !== 'f-photo' && e.target.id !== 'f-cam') return;
   const f = e.target.files[0], box = $('#f-prev');
+  if (!f) return;                      // choix annulé : on garde la photo déjà prête
   brouillon = null; box.innerHTML = '';
-  if (!f) return;
   try {
     const img = await lireImage(f);
     brouillon = { photo: reduire(img, 1600, 0.8), vignette: petite(img) };
-    box.innerHTML = `<div class="ph" style="max-width:220px"><img src="${brouillon.vignette}" alt="Aperçu de ta photo"></div>`;
+    box.innerHTML = `<div class="ph" style="max-width:220px"><img src="${brouillon.vignette}" alt="Aperçu de ta photo"></div><button type="button" class="link small" data-act="photo-retirer">Retirer la photo</button>`;
+    e.target.value = '';               // permet de reprendre la même photo ensuite
   } catch (_) { e.target.value = ''; toast('Photo illisible sur cet appareil. Essaie un fichier JPEG ou PNG.'); }
 });
 
@@ -405,6 +470,7 @@ document.addEventListener('submit', async e => {
   } catch (x) { toast(x.message); if (!E) renderLogin(); }
 });
 $('#sheet').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+$('#zoom').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
 /* ---------- rendu ---------- */
 function onglets() { return Object.keys(VIEWS).filter(k => (!VIEWS[k].prive || E) && (!VIEWS[k].referent || estReferent())); }

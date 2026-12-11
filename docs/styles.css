@@ -66,6 +66,8 @@ main{padding-top:26px;display:flex;flex-direction:column;gap:30px}
 .btn:hover{filter:brightness(1.08)}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+a.btn{display:inline-block;text-decoration:none}
+.ressource{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0}
 
 /* connexion : un aplat violet, boutons blancs */
 .login{background:var(--violet);color:var(--blanc);padding:24px 22px;margin-top:18px;display:flex;flex-direction:column;gap:12px;max-width:600px}
@@ -78,7 +80,12 @@ main{padding-top:26px;display:flex;flex-direction:column;gap:30px}
 .login .check input{accent-color:var(--lime)}
 .login :focus-visible{outline-color:var(--lime)}
 .field{display:flex;flex-direction:column;gap:6px}
-.field label{font-weight:800;font-size:.95rem}
+.field label,.field .lab{font-weight:800;font-size:.95rem}
+.photo-choix{margin-top:0}
+#f-prev{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-end}
+#f-prev .ph{flex:0 1 220px}
+/* l'appareil photo ne s'ouvre directement que sur téléphone ou tablette */
+@media (hover:hover) and (pointer:fine){.btn.cam{display:none}}
 .field input[type=email],.field input[type=search],.field input[type=text],.field input[type=password],.field select,.field textarea,.field input[type=file]{border:2px solid var(--trait);border-radius:8px;background:var(--blanc);color:var(--encre);padding:10px 12px;width:100%}
 .login .field input,.login .field select{border-color:var(--blanc)}
 .code{font:800 1.5rem var(--mono);letter-spacing:.3em;text-align:center}
@@ -153,6 +160,9 @@ button.row:hover{background:var(--gris-clair)}
 .steps button{background:none;border:0;padding:2px 0;text-align:left;line-height:1.3;font-weight:700}
 .steps button:hover{text-decoration:underline}
 .steps .s{font-size:.82rem;color:var(--gris);display:block}
+.steps .d{display:block}
+.steps .d+.d{margin-top:8px}
+.steps .choix{display:block;font-size:.72rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--gris);margin:3px 0 4px}
 
 /* profil */
 .who{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
@@ -192,6 +202,20 @@ button.row:hover{background:var(--gris-clair)}
 .ph{aspect-ratio:4/3;border:1px solid var(--trait);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--lv,var(--gris)) 22%,var(--blanc)) 0 10px,var(--blanc) 10px 20px);display:grid;place-items:center;color:var(--gris);font-size:.74rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;text-align:center;padding:4px;overflow:hidden}
 .ph:has(img){padding:0}
 .ph img{width:100%;height:100%;object-fit:cover;display:block}
+button.ph{width:100%;font-family:inherit;cursor:zoom-in;position:relative}
+button.ph::after{content:"";position:absolute;right:6px;bottom:6px;width:30px;height:30px;border-radius:50%;background:var(--violet) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7'/%3E%3C/svg%3E") center/16px no-repeat;box-shadow:0 0 0 2px var(--blanc)}
+button.ph:hover::after,button.ph:focus-visible::after{background-color:var(--bleu)}
+
+/* photo en grand */
+#zoom{width:fit-content;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);background:var(--blanc);overflow:visible}
+.zoom{margin:0;display:flex;flex-direction:column;position:relative;min-width:min(calc(100vw - 16px),300px)}
+.zoom img{align-self:center}
+.zoom img{display:block;width:min(calc(100vw - 16px),1100px,calc((100dvh - 110px)*var(--r,1.3333)));aspect-ratio:var(--r,1.3333);height:auto;object-fit:contain;background:var(--encre);cursor:zoom-out;transition:filter .25s}
+.zoom img.flou{filter:blur(6px)}
+.zoom figcaption{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline;padding:10px 16px 12px;border-top:8px solid var(--lime);font-size:.95rem;line-height:1.35}
+.zoom figcaption span{color:var(--gris);font-size:.86rem;font-weight:700}
+.zoom .x{position:absolute;top:8px;right:8px;width:40px;height:40px;border-radius:50%;background:var(--blanc);box-shadow:0 2px 8px rgba(33,37,41,.4);padding:0;z-index:1}
+@media (prefers-reduced-motion:reduce){.zoom img{transition:none}}
 .people{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
 .person{background:var(--blanc);box-shadow:var(--ombre);border-top:8px solid var(--lime);padding:14px 16px;display:flex;flex-direction:column;gap:6px}
 .person ul{margin:0;padding-left:18px;font-size:.88rem;color:var(--gris)}

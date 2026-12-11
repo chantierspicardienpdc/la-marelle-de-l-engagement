@@ -33,6 +33,10 @@ Dans le dépôt : **Settings > Pages > Deploy from a branch**, branche `main`, d
 
 - **Actions**, **Parcours**, **Paliers**, **Antennes**, **Réglages** : le contenu du site. Toute modification apparaît
   au prochain chargement. Pour retirer une action, mettre `non` dans la colonne `actif` plutôt que supprimer la ligne.
+- **Actions > lien et texte_lien** : facultatif. Une adresse `https://…` ou une adresse e-mail dans `lien` ajoute un
+  bouton sur la fiche du défi ; `texte_lien` est le texte du bouton (« Écrire au Conseil d'administration »).
+- **Parcours** : un nom, puis jusqu'à huit défis (colonnes `etape1` à `etape8`, dans n'importe quel ordre). Le site les
+  regroupe par niveau ; le badge s'obtient avec au moins un défi validé dans chaque niveau du parcours.
 - **Bénévoles** : la colonne `role` donne accès à la validation (`référent·e`) ou à tout (`salarié·e`).
   La colonne `mot_de_passe` contient une empreinte illisible, jamais le mot de passe. La vider oblige la personne à en
   choisir un nouveau par « Mot de passe oublié ».

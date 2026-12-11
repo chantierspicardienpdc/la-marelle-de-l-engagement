@@ -14,13 +14,31 @@ let sacha, ines, staff;
 ok('installation : onglets, catalogue, dossiers à côté du Sheet', () => {
   assert.strictEqual(g.installer(), 'Installation terminée.'); g.installer(); // relançable
   const c = A('config').config;
-  assert.strictEqual(c.actions.length, 55); assert(c.actions.some(a => a.id === 'rmc' && a.niveau === 2 && a.points === 2)); assert.strictEqual(c.parcours.length, 9); assert.strictEqual(c.antennes.length, 10);
+  assert.strictEqual(c.actions.length, 58); assert(c.actions.some(a => a.id === 'rmc' && a.niveau === 2 && a.points === 2)); assert.strictEqual(c.parcours.length, 16); assert.strictEqual(c.antennes.length, 10);
   assert.strictEqual(new Set(c.antennes.map(a => a.delegation)).size, 4);
   assert(c.parcours.every(p => p.etapes.every(e => c.actions.some(a => a.id === e))), 'étape de parcours inconnue');
   assert.strictEqual(c.actions.filter(a => a.niveau === 2).every(a => a.points === 2), true);
   const racine = Object.values(g.files).find(f => f.name === 'Hauts faits, photos'); assert(racine && racine.parent === g.partage);
   assert(g.sheets['Sessions'].isHidden() && g.sheets['Vignettes'].isHidden());
   assert.strictEqual(g.sheets['Bénévoles']._data.length, 2); // en-tête + compte installateur
+});
+ok('catalogue : chaque défi dans un seul parcours, termes complets, liens sûrs', () => {
+  const c = A('config').config, vus = [].concat(...c.parcours.map(p => p.etapes));
+  assert.deepStrictEqual(vus.slice().sort(), c.actions.map(a => a.id).sort());
+  assert(c.parcours.every(p => new Set(p.etapes.map(e => c.actions.find(a => a.id === e).niveau)).size >= 2), 'au moins deux niveaux par parcours');
+  const sigle = c.actions.concat(c.parcours.map(p => ({ titre: p.nom }))).filter(a => /\b(CA|AG|FDF|TO|PE|CES|EDJ|RMC|COI|NAG|PSSM)\b/.test(a.titre));
+  assert.deepStrictEqual(sigle.map(a => a.titre), []);
+  const ca = c.actions.find(a => a.id === 'ca1'); assert.strictEqual(ca.lien, 'mailto:ca@concordia.fr'); assert(ca.lienTexte);
+  assert(c.actions.every(a => a.lien === '' ? a.lienTexte === '' : /^(https:\/\/|mailto:)/.test(a.lien)));
+  // dans le Sheet : une adresse seule devient un lien d'écriture, tout autre format est ignoré
+  const act = g.sheets['Actions']._data, col = act[0].indexOf('lien'), l = act.find(r => r[0] === 'amis');
+  const essai = v => { l[col] = v; return A('config').config.actions.find(a => a.id === 'amis').lien; };
+  assert.strictEqual(essai('info@concordia.fr'), 'mailto:info@concordia.fr'); assert.strictEqual(essai('https://www.concordia.fr/contact/'), 'https://www.concordia.fr/contact/');
+  assert.strictEqual(essai('javascript:alert(1)'), ''); assert.strictEqual(essai('http://exemple.org'), ''); assert.strictEqual(essai('www.concordia.fr'), '');
+  assert.strictEqual(essai(''), '');
+  // un Sheet resté à l'ancien format (trois étapes, pas de colonne lien) se lit toujours
+  const par = g.sheets['Parcours']._data, garde = par[1].slice(); par[1] = par[1].slice(0, 4);
+  assert.deepStrictEqual(A('config').config.parcours[0].etapes, ['gateau', 'accueil', 'recruter']); par[1] = garde;
 });
 ok('connexion : code par e-mail, inscription, mauvais code refusé', () => {
   assert.strictEqual(A('demanderCode', { email: 'pas-un-mail' }).ok, false);
@@ -129,6 +147,18 @@ ok('vignette : privée tant que non partagée', () => {
   assert.strictEqual(A('vignette', { jeton: t, id: hid }).image, IMG); // validée et réutilisable : visible
   A('declarer', { jeton: sacha, action: 'amis', photo: IMG, vignette: IMG, reutilisable: false });
   assert.strictEqual(A('vignette', { jeton: t, id: A('etat', { jeton: sacha }).miens.amis.id }).ok, false);
+});
+ok('photo en grand : l\'original de Drive, mêmes droits que la vignette, aperçu si le fichier manque', () => {
+  const t = A('entrer', { identifiant: 'tiers', mdp: MDP }).jeton;
+  const ag = A('etat', { jeton: sacha }).miens.ag.id, amis = A('etat', { jeton: sacha }).miens.amis.id;
+  assert(!A('photo', { jeton: sacha, id: ag }).reduite);
+  assert.strictEqual(A('photo', { jeton: sacha, id: ag }).image, IMG); assert.strictEqual(A('photo', { jeton: t, id: ag }).image, IMG);
+  assert.strictEqual(A('photo', { jeton: sacha, id: amis }).image, IMG);          // la sienne, non partagée
+  assert.strictEqual(A('photo', { jeton: t, id: amis }).ok, false);               // pas celle des autres
+  assert.strictEqual(A('photo', { jeton: ines, id: amis }).image, IMG);           // référente : pour valider
+  assert.strictEqual(A('photo', { id: ag }).code, 'session'); assert.strictEqual(A('photo', { jeton: t, id: 'inconnu' }).image, '');
+  const fichier = g.files[g.sheets['Hauts faits']._data.find(r => r[0] === ag)[10].match(/[-\w]{25,}/)[0]];
+  fichier.trashed = true; const r = A('photo', { jeton: t, id: ag }); assert(r.ok && r.reduite && r.image === IMG); fichier.trashed = false;
 });
 ok('adresses @concordia.fr : valident les autres, jamais soi-même, ni « devenir référent·e »', () => {
   const reg = g.sheets['Réglages']._data, ben = g.sheets['Bénévoles']._data;
