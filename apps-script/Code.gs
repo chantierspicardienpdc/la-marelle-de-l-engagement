@@ -26,6 +26,7 @@ const STATUT = { attente: 'en attente', valide: 'validé', preciser: 'à précis
 const DOSSIERS = { attente: 'En attente', reutilisables: 'Validées, réutilisables', preuves: 'Validées, preuve seulement' };
 const PREFIXE_IMAGE = 'data:image/jpeg;base64,';
 const ACTION_REFERENT = 'referent';
+const DOMAINE_PAR_DEFAUT = 'concordia.fr';
 
 let _entetes = {};
 
@@ -34,7 +35,7 @@ let _entetes = {};
 function doGet() { return sortie({ ok: true, service: "La marelle de l'engagement" }); }
 
 function doPost(e) {
-  _entetes = {};
+  _entetes = {}; DOMAINES = null;
   let rep;
   try {
     const req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
@@ -266,7 +267,7 @@ const API = {
         if (h.photo) deplacer(S(h.photo), estOui(h.reutilisable) ? 'reutilisables' : 'preuves');
         if (S(h.action) === ACTION_REFERENT) {
           const cible = lire('benevoles').find(function (x) { return x.email === h.email; });
-          if (cible && !estReferent(cible)) modifier('benevoles', cible._ligne, { role: ROLES[1] });
+          if (cible && !aRoleReferent(cible)) modifier('benevoles', cible._ligne, { role: ROLES[1] });
         }
       } else {
         const message = S(req.message).slice(0, 300) ||
@@ -441,7 +442,24 @@ function mdpCorrect(mdp, stocke) {
 
 function exigerReferent(b) { if (!estReferent(b)) throw refus('Cette page est réservée aux référent·es.'); }
 function estSalarie(b) { return /^s/i.test(S(b.role)); }
-function estReferent(b) { return /^[rs]/i.test(S(b.role)); }
+function aRoleReferent(b) { return /^[rs]/i.test(S(b.role)); }
+// Valident : les rôles référent·e et salarié·e, plus toute adresse du domaine de l'association
+// (réglage « domaine_validation »). L'adresse est prouvée par le code reçu à la création du compte.
+function estReferent(b) { return aRoleReferent(b) || estDuDomaine(b.email); }
+
+let DOMAINES = null;
+function domainesValidation() {
+  if (DOMAINES) return DOMAINES;
+  const ligne = lire('reglages').find(function (x) { return S(x.cle) === 'domaine_validation'; });
+  const brut = ligne ? S(ligne.valeur) : DOMAINE_PAR_DEFAUT;   // ligne absente : défaut ; valeur vide : désactivé
+  DOMAINES = brut.toLowerCase().split(/[\s,;]+/).map(function (d) { return d.replace(/^@/, ''); })
+    .filter(function (d) { return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d); });
+  return DOMAINES;
+}
+function estDuDomaine(email) {
+  const e = S(email).toLowerCase(), i = e.lastIndexOf('@');
+  return i > 0 && domainesValidation().indexOf(e.slice(i + 1)) >= 0;
+}
 
 function courriel(x) {
   const e = S(x).toLowerCase();
@@ -653,6 +671,7 @@ const SEMIS = {
     ['mentorfr', 2, "Être mentor pour l'apprentissage du français auprès d'un·e volontaire CES"],
     ['communauteces', 2, 'Animer la communauté des CES envoi partout en Europe, ou de retour en France'],
     ['pssm', 2, 'Se former au PSSM'],
+    ['rmc', 2, 'Participer à une RMC'],
     ['recruter', 3, 'Développer des moyens pour trouver de nouvelleux bénévoles'],
     ['animer', 3, 'Animer bénévolement un projet ou un chantier'],
     ['mecenes', 3, 'Chercher des mécènes ou des legs'],
@@ -692,6 +711,7 @@ const SEMIS = {
   reglages: [
     ['niveau1', 'Facile & Fun'], ['niveau2', 'Intermédiaire & Challenges'], ['niveau3', 'Hardcore & Ultimate'],
     ['objectif_points', 300], ['objectif_titre', 'Objectif collectif de la saison'],
-    ['inscription', 'ouverte']
+    ['inscription', 'ouverte'],
+    ['domaine_validation', DOMAINE_PAR_DEFAUT]
   ]
 };
