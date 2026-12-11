@@ -7,18 +7,18 @@
 <meta name="description" content="Le carnet des bénévoles Concordia : valide tes actions, gagne des points et fais grandir le compteur collectif.">
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,500;0,700;0,800;0,900;1,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,400;0,700;0,800;0,900;1,400&display=swap" rel="stylesheet">
+<link rel="icon" href="logo-concordia.png">
+<link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
 <div id="busy" aria-hidden="true"></div>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="ink"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="1.6"/></filter></svg>
 
 <div class="wrap">
   <header class="top">
     <div class="brand">
-      <div class="seal" aria-hidden="true">M</div>
-      <div><h1>La marelle de l'engagement</h1><span>Le carnet des bénévoles Concordia</span></div>
+      <a class="logo" href="https://www.concordia.fr/"><img src="logo-concordia.png" alt="Concordia, retour au site de l'association" width="480" height="180"></a>
+      <div><h1>La marelle de l'engagement</h1><span>Le carnet des bénévoles</span></div>
     </div>
     <div id="me"></div>
   </header>
@@ -30,6 +30,7 @@
   <div id="login"></div>
   <main id="view"><p class="muted">Chargement…</p></main>
   <footer class="legal">
+    <p>Un projet de l'association <a href="https://www.concordia.fr/">Concordia</a>.</p>
     <details><summary>Tes données</summary>
       <p>Ton adresse e-mail sert uniquement à créer ton carnet et à retrouver ton mot de passe. Ton mot de passe n'est jamais enregistré en clair. Ton pseudo, ton antenne, tes points et tes favoris sont visibles des autres bénévoles seulement si tu l'acceptes dans ton profil. Tes photos servent de preuve aux référent·es ; Concordia ne les réutilise que si tu coches la case à l'envoi. Pour faire supprimer ton compte ou une photo, écris à ton antenne.</p>
     </details>
@@ -39,6 +40,6 @@
 <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="config.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
