@@ -101,6 +101,14 @@ a.btn{display:inline-block;text-decoration:none}
 .bar i{display:block;height:100%;background:var(--lime);border-radius:999px}
 .progress .small{color:#ece6f7}
 
+/* quête du mois : une case de marelle mise en avant */
+.quete{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:space-between;background:var(--lv);color:var(--violet);padding:18px 22px}
+.quete>div{flex:1 1 260px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.quete .q-nom{background:var(--violet);color:var(--blanc);font:900 .95rem var(--display);padding:3px 14px;border-radius:999px;transform:rotate(-2deg)}
+.quete h2{font-size:1.25rem;line-height:1.25;font-weight:900;margin:2px 0 0}
+.quete .small{margin:0}
+.quete .btn{border-color:var(--violet)}
+
 /* filtres */
 .filters{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end}
 .filters .field{flex:1 1 150px;min-width:0}
@@ -179,6 +187,22 @@ button.row:hover{background:var(--gris-clair)}
 .ladder li:nth-child(5n+5){--c:var(--violet);--k:var(--blanc)}
 .ladder li.cur{outline:3px solid var(--violet);outline-offset:2px}
 @media (max-width:560px){.ladder{grid-template-columns:1fr 1fr}}
+/* badges : petites cases, pleines une fois gagnées */
+.badges{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.badges li{border:2px dashed var(--trait);padding:10px 12px;display:flex;flex-direction:column;gap:3px;font-size:.82rem;line-height:1.3;color:var(--gris);min-height:92px}
+.badges li b{font:900 1rem/1.2 var(--display);color:var(--gris)}
+.badges li .num{margin-top:auto;font-weight:800}
+.badges li.ok{border:0;background:var(--c);color:var(--k)} .badges li.ok b{color:var(--k)}
+.badges li:nth-child(5n+1){--c:var(--lime);--k:var(--violet)}
+.badges li:nth-child(5n+2){--c:var(--turquoise);--k:var(--violet)}
+.badges li:nth-child(5n+3){--c:var(--vert);--k:var(--blanc)}
+.badges li:nth-child(5n+4){--c:var(--bleu);--k:var(--blanc)}
+.badges li:nth-child(5n+5){--c:var(--violet);--k:var(--blanc)}
+/* fil d'actualité */
+.fil{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;max-width:720px}
+.fil li{display:grid;grid-template-columns:30px 1fr;gap:10px;padding:9px 0;border-bottom:1px solid var(--trait);line-height:1.4}
+.fil li:last-child{border-bottom:0}
+.fil .dot{width:28px;height:28px;display:grid;place-items:center;background:var(--lv);color:var(--lv-ink);font:900 .9rem var(--display)}
 .favs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 @media (max-width:620px){.favs{grid-template-columns:1fr}}
 .fav{background:var(--blanc);box-shadow:var(--ombre);border-top:8px solid var(--lv);padding:14px 16px;display:flex;flex-direction:column;gap:10px;align-items:flex-start;min-height:176px}

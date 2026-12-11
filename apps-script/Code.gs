@@ -6,7 +6,7 @@
 
 const FUSEAU = 'Europe/Paris';
 const NOMS = {
-  actions: 'Actions', parcours: 'Parcours', paliers: 'Paliers', antennes: 'Antennes', reglages: 'Réglages',
+  actions: 'Actions', parcours: 'Parcours', quetes: 'Quêtes', paliers: 'Paliers', antennes: 'Antennes', reglages: 'Réglages',
   benevoles: 'Bénévoles', hautsfaits: 'Hauts faits', vignettes: 'Vignettes', sessions: 'Sessions'
 };
 // Un parcours réunit jusqu'à 8 défis ; le site les regroupe par niveau.
@@ -15,12 +15,13 @@ const ETAPES = [1, 2, 3, 4, 5, 6, 7, 8].map(function (n) { return 'etape' + n; }
 const COLONNES = {
   actions: ['id', 'niveau', 'points', 'titre', 'actif', 'lien', 'texte_lien'],
   parcours: ['nom'].concat(ETAPES),
+  quetes: ['nom', 'action', 'debut', 'fin', 'bonus'],
   paliers: ['seuil', 'nom'],
   antennes: ['antenne', 'delegation'],
   reglages: ['cle', 'valeur'],
   benevoles: ['email', 'pseudo', 'antenne', 'role', 'visible', 'favoris', 'inscrit_le', 'mot_de_passe'],
   hautsfaits: ['id', 'date', 'email', 'pseudo', 'antenne', 'action', 'titre', 'points', 'statut', 'note', 'photo',
-    'reutilisable', 'decide_par', 'decide_le', 'message'],
+    'reutilisable', 'decide_par', 'decide_le', 'message', 'quete'],
   vignettes: ['id', 'image'],
   sessions: ['jeton', 'email', 'expire']
 };
@@ -30,6 +31,8 @@ const DOSSIERS = { attente: 'En attente', reutilisables: 'Validées, réutilisab
 const PREFIXE_IMAGE = 'data:image/jpeg;base64,';
 const POIDS_MAX_PHOTO = 3500000;   // octets ; au-delà, on montre l'aperçu
 const ACTION_REFERENT = 'referent';
+const ONGLETS_AJOUTES = ['quetes'];
+const BONUS_MAX = 20;
 const DOMAINE_PAR_DEFAUT = 'concordia.fr';
 
 let _entetes = {};
@@ -191,10 +194,13 @@ const API = {
         statut: STATUT.attente, message: '', decide_par: '', decide_le: ''
       };
       if (ancien) modifier('hautsfaits', ancien._ligne, champs);
-      else ajouter('hautsfaits', Object.assign({
-        id: hid, email: b.email, pseudo: b.pseudo, antenne: b.antenne, action: id,
-        titre: S(a.titre), points: Number(a.points) || 0
-      }, champs));
+      else {
+        const quete = quetesActives().find(function (q) { return q.action === id; });   // bonus fixé le jour de la déclaration
+        ajouter('hautsfaits', Object.assign({
+          id: hid, email: b.email, pseudo: b.pseudo, antenne: b.antenne, action: id,
+          titre: S(a.titre), points: (Number(a.points) || 0) + (quete ? quete.bonus : 0), quete: quete ? quete.nom : ''
+        }, champs));
+      }
       return etatDe(b);
     });
   },
@@ -326,6 +332,16 @@ const API = {
           action: S(h.action), titre: S(h.titre), image: vig[S(h.id)]
         };
       });
+    // Fil d'actualité : les dernières validations ; le pseudo n'apparaît que si le profil est visible.
+    const fil = valides.map(function (h, i) { return { h: h, i: i }; })
+      .sort(function (x, y) { return S(y.h.decide_le).localeCompare(S(x.h.decide_le)) || y.i - x.i; }).slice(0, 10)
+      .map(function (x) {
+        const h = x.h, qui = parEmail[h.email];
+        return {
+          pseudo: qui && estOui(qui.visible) ? S(qui.pseudo) : '', antenne: S(h.antenne), action: S(h.action),
+          titre: S(h.titre), date: S(h.decide_le) || S(h.date), quete: S(h.quete)
+        };
+      });
     const visibles = ben.filter(function (x) { return estOui(x.visible) && pointsDe[x.email]; })
       .map(function (x) { return { pseudo: S(x.pseudo), antenne: S(x.antenne), points: pointsDe[x.email], favoris: liste(x.favoris) }; })
       .sort(function (x, y) { return x.pseudo.localeCompare(y.pseudo); });
@@ -338,7 +354,7 @@ const API = {
             antennes: cfg.antennes.filter(function (a) { return a.delegation === d; }).map(function (a) { return a.antenne; })
           };
         }),
-        galerie: galerie, benevoles: visibles
+        galerie: galerie, fil: fil, benevoles: visibles
       }
     };
   }
@@ -357,6 +373,7 @@ function laConfig() {
         lien: lien, lienTexte: lien ? S(a.texte_lien).slice(0, 80) : ''
       };
     }),
+    quetes: quetesActives(),
     parcours: lire('parcours').filter(function (p) { return S(p.nom); }).map(function (p) {
       return { nom: S(p.nom), etapes: ETAPES.map(function (c) { return S(p[c]); }).filter(Boolean) };
     }),
@@ -381,6 +398,7 @@ function etatDe(b) {
     if (h.statut === STATUT.valide) points += Number(h.points) || 0;
     miens[S(h.action)] = {
       id: S(h.id), statut: h.statut, date: S(h.statut === STATUT.valide ? (h.decide_le || h.date) : h.date),
+      fait: S(h.date), quete: S(h.quete),
       note: S(h.note), message: S(h.message), photo: !!h.photo, reutilisable: estOui(h.reutilisable), points: Number(h.points) || 0
     };
   });
@@ -470,6 +488,27 @@ function lienSur(v) {
   if (/^[^\s@<>"':]+@[^\s@<>"']+\.[a-z]{2,}$/i.test(v)) return 'mailto:' + v;
   return /^(https:\/\/|mailto:)[^\s<>"']+$/i.test(v) ? v : '';
 }
+// Quêtes en cours aujourd'hui : un défi du catalogue mis en avant entre deux dates, avec des points bonus.
+function quetesActives() {
+  const jourJ = aujourdhui();
+  const actifs = {};
+  lire('actions').forEach(function (a) { if (S(a.id) && estOui(a.actif)) actifs[S(a.id)] = true; });
+  return lire('quetes').map(function (q) {
+    return {
+      nom: S(q.nom).slice(0, 60) || 'Quête du mois', action: S(q.action), debut: dateDe(q.debut), fin: dateDe(q.fin),
+      bonus: Math.max(0, Math.min(BONUS_MAX, Math.round(Number(q.bonus) || 0)))
+    };
+  }).filter(function (q) {
+    return actifs[q.action] && (!q.debut || q.debut <= jourJ) && (!q.fin || q.fin >= jourJ);
+  });
+}
+// Date d'une cellule : une vraie date du Sheet, « 2026-12-31 » ou « 31/12/2026 ».
+function dateDe(v) {
+  v = S(v);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+  const m = v.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})$/);
+  return m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : '';
+}
 function exigerDroitPhoto(h, b) {
   const libre = h.statut === STATUT.valide && estOui(h.reutilisable);
   if (h.email !== b.email && !estReferent(b) && !libre) throw refus("Cette photo n'est pas partagée.");
@@ -545,7 +584,14 @@ function poserVignette(id, image) {
 
 function classeur() { return SpreadsheetApp.getActiveSpreadsheet(); }
 function feuille(k) {
-  const sh = classeur().getSheetByName(NOMS[k]);
+  let sh = classeur().getSheetByName(NOMS[k]);
+  if (!sh && ONGLETS_AJOUTES.indexOf(k) >= 0) {       // onglet arrivé après l'installation : il se crée tout seul
+    try {
+      sh = classeur().insertSheet(NOMS[k]);
+      sh.getRange(1, 1, 1, COLONNES[k].length).setValues([COLONNES[k]]).setFontWeight('bold');
+      sh.setFrozenRows(1);
+    } catch (x) { sh = classeur().getSheetByName(NOMS[k]); }
+  }
   if (!sh) throw new Error('Onglet manquant : ' + NOMS[k] + '. Relance « installer ».');
   return sh;
 }

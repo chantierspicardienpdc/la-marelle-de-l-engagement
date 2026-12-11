@@ -8,6 +8,8 @@ http.createServer((req, res) => {
     res.setHeader('Content-Type', 'application/json'); res.end(g.env.__api.doPost({ postData: { contents: b } }).getContent()); }); return; }
   if (u === '/__mail') { res.end(JSON.stringify(g.mails[g.mails.length - 1] || null)); return; }
   if (u === '/__role') { const q = new URL(req.url, 'http://x').searchParams; const sh = g.sheets['Bénévoles']._data; const r = sh.find(x => x[0] === q.get('email')); if (r) r[3] = q.get('role'); res.end('ok'); return; }
+  if (u === '/__quete') { const q = new URL(req.url, 'http://x').searchParams, j = n => { const d = new Date(); d.setDate(d.getDate() + n); return d; };
+    g.env.__api.doPost({ postData: { contents: '{"fn":"config"}' } }); g.sheets['Quêtes']._data.push([q.get('nom'), q.get('action'), j(-2), j(10), Number(q.get('bonus'))]); res.end('ok'); return; }
   if (u === '/config.js') { res.setHeader('Content-Type', types['.js']); res.end("window.HF_CONFIG={api:'/api'};"); return; }
   const f = path.join(site, u === '/' ? 'index.html' : u);
   if (!f.startsWith(site) || !fs.existsSync(f)) { res.statusCode = 404; res.end('404'); return; }

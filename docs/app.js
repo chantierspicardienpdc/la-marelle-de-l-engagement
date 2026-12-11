@@ -112,6 +112,42 @@ function optionsAntennes(sel) {
 }
 function connecter(j) { jeton = j.jeton; garde.set('hf_jeton', jeton); prendreEtat(j); login = { etape: 'entrer', email: '', code: '', motif: 'creer' }; toast(`Bienvenue, ${E.moi.pseudo} !`); render(); }
 
+/* ---------- quêtes, séries, badges ---------- */
+const queteDe = id => (C.quetes || []).find(q => q.action === id);
+function blocQuetes() {
+  return (C.quetes || []).filter(q => A[q.action]).map(q => { const a = A[q.action], st = statusOf(a.id);
+    const fin = q.fin ? ` · jusqu'au ${fmtLong(q.fin).replace(/ \d{4}$/, '')}` : '';
+    return `<section class="quete l${a.niveau}" aria-label="${esc(q.nom)}"><div><span class="q-nom">${esc(q.nom)}</span>
+      <h2>${esc(a.titre)}</h2>
+      <p class="small">${q.bonus ? `<strong>+${pl(q.bonus, 'point')} bonus</strong>, soit ${pl(a.points + q.bonus, 'point')} au lieu de ${a.points}` : 'Défi à l\'honneur'}${fin}</p></div>
+      <button type="button" class="btn pri" data-act="open" data-v="${esc(a.id)}">${st === 'ok' ? 'Quête accomplie' : st === 'pending' ? 'En attente de validation' : 'Je relève la quête'}</button></section>`;
+  }).join('');
+}
+// Série : mois d'affilée avec au moins un haut fait validé, comptés au jour de la déclaration.
+function serie() {
+  const rang = m => { const p = m.split('-').map(Number); return p[0] * 12 + p[1] - 1; };
+  const mois = [...new Set(Object.keys(E.miens).filter(id => statusOf(id) === 'ok').map(id => String(E.miens[id].fait || E.miens[id].date).slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m)))].map(rang).sort((x, y) => x - y);
+  let record = 0, suite = 0;
+  mois.forEach((x, i) => { suite = i && x === mois[i - 1] + 1 ? suite + 1 : 1; record = Math.max(record, suite); });
+  const d = new Date(), ici = d.getFullYear() * 12 + d.getMonth(), ceMois = mois.includes(ici);
+  let enCours = 0;
+  for (let k = ceMois ? ici : ici - 1; mois.includes(k); k--) enCours++;
+  return { enCours: enCours, record: record, ceMois: ceMois };
+}
+function mesBadges() {
+  const ok = Object.keys(E.miens).filter(id => statusOf(id) === 'ok' && A[id]), s = serie();
+  const liste = [
+    { nom: 'Premier pas', quoi: 'Valider un premier haut fait', n: ok.length, sur: 1 },
+    { nom: 'Preuve à l\'appui', quoi: 'Valider un haut fait avec une photo', n: ok.filter(id => E.miens[id].photo).length, sur: 1 },
+    { nom: 'Les trois cases', quoi: 'Valider un défi de chaque niveau', n: new Set(ok.map(id => A[id].niveau)).size, sur: 3 },
+    { nom: 'Touche-à-tout', quoi: 'Valider des défis dans cinq parcours différents', n: C.parcours.filter(p => p.etapes.some(id => ok.includes(id))).length, sur: 5 },
+    { nom: 'Quête accomplie', quoi: 'Valider une quête du mois', n: ok.filter(id => E.miens[id].quete).length, sur: 1 },
+    { nom: 'Régularité', quoi: 'Trois mois d\'affilée avec au moins un haut fait', n: s.record, sur: 3 },
+    { nom: 'Au long cours', quoi: 'Six mois d\'affilée avec au moins un haut fait', n: s.record, sur: 6 }
+  ].map(b => Object.assign(b, { n: Math.min(b.n, b.sur), ok: b.n >= b.sur }));
+  return liste.concat(C.parcours.filter(p => avancement(p).fini).map(p => ({ nom: p.nom, quoi: 'Parcours terminé', ok: true, n: 1, sur: 1 })));
+}
+
 // Un parcours regroupe ses défis par niveau ; le badge demande un défi validé dans chaque niveau présent.
 function avancement(p) {
   const ids = p.etapes.filter(id => A[id]);
@@ -157,7 +193,7 @@ function listeDefis() {
     <div class="rows">${list.map(a => {
       const st = statusOf(a.id), m = E && E.miens[a.id];
       const right = st === 'todo' ? `<span class="go">Je l'ai fait</span>` : stamp(a.id);
-      const sub = st === 'ok' ? `Validé le ${fmtLong(m.date)}` : st === 'pending' ? 'Envoyé, en attente de validation' : st === 'refused' ? 'À compléter, voir le message' : pl(a.points, 'point');
+      const sub = st === 'ok' ? `Validé le ${fmtLong(m.date)}` : st === 'pending' ? 'Envoyé, en attente de validation' : st === 'refused' ? 'À compléter, voir le message' : pl(a.points, 'point') + (queteDe(a.id) && queteDe(a.id).bonus ? ` + ${queteDe(a.id).bonus} bonus (quête)` : '');
       return `<button type="button" class="row" data-act="open" data-v="${esc(a.id)}"><span><span class="t">${esc(a.titre)}</span><span class="hint">${sub}</span></span>${right}</button>`;
     }).join('')}</div></section>`;
   });
@@ -178,9 +214,10 @@ const VIEWS = {
         <div class="big num">${p} <small>${p > 1 ? 'points' : 'point'}</small></div>
         <div><div class="palier">${esc(C.paliers[i].nom)}</div>
         <div class="bar" role="img" aria-label="Progression vers le palier suivant : ${pct} %"><i style="width:${pct}%"></i></div>
-        <div class="small">${next ? `Encore ${pl(next.seuil - p, 'point')} avant « ${esc(next.nom)} »` : 'Dernier palier atteint'} · ${pl(count('ok'), 'haut fait validé', 'hauts faits validés')} sur ${C.actions.length}${count('pending') ? ` · ${count('pending')} en attente` : ''}</div></div>
+        <div class="small">${next ? `Encore ${pl(next.seuil - p, 'point')} avant « ${esc(next.nom)} »` : 'Dernier palier atteint'} · ${pl(count('ok'), 'haut fait validé', 'hauts faits validés')} sur ${C.actions.length}${count('pending') ? ` · ${count('pending')} en attente` : ''}${serie().enCours > 1 ? ` · série de ${serie().enCours} mois` : ''}</div></div>
       </section>`;
     }
+    html += blocQuetes();
     const stF = { all: 'Tous', todo: 'À faire', pending: 'En attente', ok: 'Validés' };
     if (!E) filtre.st = 'all';
     html += `<div class="filters" role="search" aria-label="Filtrer les défis">
@@ -206,7 +243,7 @@ const VIEWS = {
   profil: { label: 'Profil', prive: true, render() {
     const p = E.points, i = palier(p), moi = E.moi;
     const done = Object.keys(E.miens).filter(id => statusOf(id) === 'ok' && A[id]).sort((x, y) => E.miens[y].date.localeCompare(E.miens[x].date));
-    const badges = C.parcours.filter(x => avancement(x).fini);
+    const badges = mesBadges(), gagnes = badges.filter(x => x.ok), s = serie();
     const favs = moi.favoris.filter(id => statusOf(id) === 'ok' && A[id]);
     const slots = [0, 1, 2].map(k => {
       const id = favs[k];
@@ -216,10 +253,14 @@ const VIEWS = {
     return `
     <section class="who"><div class="avatar" aria-hidden="true">${esc(moi.pseudo.slice(0, 1).toUpperCase())}</div>
       <div><h2>${esc(moi.pseudo)}</h2><p class="muted">Antenne ${esc(moi.antenne)}${moi.delegation ? ' · ' + esc(moi.delegation) : ''}${moi.role === 'referent' ? ' · référent·e' : moi.role === 'salarie' ? ' · équipe salariée' : ''}</p>
-      <p><strong class="num">${pl(p, 'point')}</strong> · ${esc(C.paliers[i].nom)}${badges.length ? ` · ${pl(badges.length, 'badge')} de parcours` : ''}</p></div>
+      <p><strong class="num">${pl(p, 'point')}</strong> · ${esc(C.paliers[i].nom)}${gagnes.length ? ` · ${pl(gagnes.length, 'badge')}` : ''}${s.enCours > 1 ? ` · série de ${s.enCours} mois` : ''}</p></div>
     </section>
     <section class="section"><h3>Paliers</h3>
       <ol class="ladder">${C.paliers.map((x, k) => `<li class="${k <= i ? 'on' : ''} ${k === i ? 'cur' : ''}"><b class="num">${x.seuil}</b>${esc(x.nom)}</li>`).join('')}</ol>
+    </section>
+    <section class="section"><h3>Mes badges</h3>
+      <p class="small muted">${s.enCours ? `Série en cours : ${pl(s.enCours, 'mois', 'mois')} d'affilée avec au moins un haut fait${s.record > s.enCours ? ` (record : ${s.record})` : ''}.${s.ceMois ? '' : ' Déclare un défi ce mois-ci pour la prolonger.'}` : 'Un haut fait validé chaque mois fait grandir ta série.'}</p>
+      <ul class="badges">${badges.map(x => `<li class="${x.ok ? 'ok' : ''}"><b>${esc(x.nom)}</b><span>${esc(x.quoi)}</span>${x.ok ? '' : `<span class="num">${x.n} / ${x.sur}</span>`}</li>`).join('')}</ul>
     </section>
     <section class="section"><h3>Mes hauts faits favoris</h3><div class="favs">${slots}</div></section>
     <section class="section"><h3>Tous mes hauts faits validés</h3>
@@ -250,6 +291,10 @@ const VIEWS = {
     ${obj.points ? `<section class="goal"><h3>${esc(obj.titre || 'Objectif collectif')} : ${nf(obj.points)} points</h3>
       <div class="bar" role="img" aria-label="${pct} % de l'objectif atteint"><i style="width:${pct}%"></i></div>
       <p class="small muted num">${nf(c.points)} sur ${nf(obj.points)} points, soit ${pct} %.</p></section>` : ''}
+    <section class="section"><h3>Dernières nouvelles</h3>
+      ${(c.fil || []).length ? `<ol class="fil">${c.fil.map(f => { const niv = (A[f.action] || {}).niveau || 1;
+        return `<li class="l${niv}"><span class="dot" aria-hidden="true">${niv}</span><span><strong>${f.pseudo ? esc(f.pseudo) : 'Un·e bénévole'}</strong> <span class="muted">· ${esc(f.antenne)} · ${fmt(f.date)}</span><br>${esc(f.titre)}${f.quete ? ` <span class="pill yes">${esc(f.quete)}</span>` : ''}</span></li>`; }).join('')}</ol>` : `<p class="muted">Rien pour l'instant : le premier haut fait validé apparaîtra ici.</p>`}
+    </section>
     <section class="section"><h3>Points par délégation</h3>
       <div class="rank">${c.delegations.map(d => { const me = d.nom === E.moi.delegation;
         return `<span class="${me ? 'mine' : ''}">${esc(d.nom)}${me ? ' (la tienne)' : ''}<span class="ant">${esc(d.antennes.join(', '))}</span></span><span><span class="b" style="display:block;width:${Math.round(d.points / max * 100)}%"></span></span><span class="num ${me ? 'mine' : ''}">${nf(d.points)}</span>`; }).join('')}</div>
@@ -294,11 +339,12 @@ function openSheet(id) {
   const head = `<div class="head"><div><div class="lvl">${esc(C.niveaux[a.niveau])} · ${pl(a.points, 'point')}</div><h3 id="sheet-title">${esc(a.titre)}</h3></div><button type="button" class="x" data-act="close" aria-label="Fermer">×</button></div>`;
   const lien = /^(https:\/\/|mailto:)/i.test(a.lien || '') ? a.lien : '', courriel = /^mailto:/i.test(lien) ? lien.slice(7).split('?')[0] : '';
   const aide = !lien ? '' : `<p class="ressource"><a class="btn" href="${esc(lien)}"${courriel ? '' : ' target="_blank" rel="noopener"'}>${esc(a.lienTexte || (courriel ? 'Écrire un message' : 'En savoir plus'))}<span aria-hidden="true">${courriel ? '' : ' ↗'}</span></a>${courriel ? `<span class="small muted">${esc(courriel)}</span>` : ''}</p>`;
+  const q = queteDe(id), rappel = q && st !== 'ok' && st !== 'pending' ? `<p class="tip quete-rappel"><strong>${esc(q.nom)}</strong>${q.bonus ? ` : +${pl(q.bonus, 'point')} bonus` : ''}${q.fin ? ` si tu le déclares avant le ${fmtLong(q.fin).replace(/ \d{4}$/, '')} inclus` : ''}.</p>` : '';
   let body;
   if (!E) {
     body = `<p class="muted">Connecte-toi pour déclarer ce haut fait et gagner ${pl(a.points, 'point')}.</p><div class="acts"><button type="button" class="btn pri" data-act="go-login">Me connecter</button></div>`;
   } else if (st === 'ok') {
-    body = `<div class="center">${stamp(id, true)}<div><p><strong>Validé le ${fmtLong(m.date)}</strong></p>${m.note ? `<p class="muted">« ${esc(m.note)} »</p>` : ''}</div></div>${maPhoto(id)}
+    body = `<div class="center">${stamp(id, true)}<div><p><strong>Validé le ${fmtLong(m.date)}</strong>${m.quete ? ` · ${esc(m.quete)}` : ''}</p>${m.note ? `<p class="muted">« ${esc(m.note)} »</p>` : ''}</div></div>${maPhoto(id)}
       <div class="acts"><button type="button" class="btn pri" data-act="fav" data-v="${esc(id)}">${E.moi.favoris.includes(id) ? 'Retirer des favoris' : 'Épingler en favori sur mon profil'}</button></div>`;
   } else if (st === 'pending') {
     body = `<div class="center">${stamp(id, true)}<div><p><strong>Envoyé le ${fmtLong(m.date)}</strong></p><p class="muted">Un·e référent·e va regarder ta demande. Tu recevras tes points dès la validation.</p></div></div>${maPhoto(id)}${m.note ? `<p class="muted">« ${esc(m.note)} »</p>` : ''}
@@ -316,7 +362,7 @@ function openSheet(id) {
         <div class="acts"><button type="submit" class="btn pri" id="f-send">Envoyer pour validation</button><button type="button" class="btn" data-act="close">Annuler</button></div>
       </form>`;
   }
-  d.innerHTML = `<div class="sheet l${a.niveau}" data-id="${esc(id)}">${head}${aide}${body}</div>`;
+  d.innerHTML = `<div class="sheet l${a.niveau}" data-id="${esc(id)}">${head}${rappel}${aide}${body}</div>`;
   if (!d.open) d.showModal();
 }
 function openAsk(hid) {

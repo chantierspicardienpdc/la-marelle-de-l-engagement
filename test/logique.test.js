@@ -188,6 +188,36 @@ ok('adresses @concordia.fr : valident les autres, jamais soi-même, ni « deveni
   reg.splice(reg.indexOf(ligne), 1); assert.strictEqual(A('etat', { jeton: lea }).moi.role, 'referent');
   reg.push(ligne); ligne[1] = 'concordia.fr';
 });
+ok('quête du mois : bonus fixé à la déclaration, dates, onglet créé tout seul', () => {
+  const t = A('entrer', { identifiant: 'tiers', mdp: MDP }).jeton, lea = A('entrer', { identifiant: 'léa', mdp: MDP }).jeton;
+  delete g.sheets['Quêtes'];                                   // Sheet installé avant l'arrivée des quêtes
+  assert.deepStrictEqual(A('config').config.quetes, []); assert.deepStrictEqual(g.sheets['Quêtes']._data[0], ['nom', 'action', 'debut', 'fin', 'bonus']);
+  const d = n => { const x = new Date(); x.setDate(x.getDate() + n); return x; };
+  const iso = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+  const fr = x => iso(x).split('-').reverse().join('/');
+  const q = g.sheets['Quêtes']._data;
+  q.push(['Quête de test', 'gateau', d(-1), d(1), 2], ['Passée', 'amis', '01/01/2020', '31/01/2020', 5], ['À venir', 'elu', d(2), d(9), 5],
+    ['Défi inconnu', 'nexistepas', '', '', 1], ['', 'adherer3', fr(d(0)), fr(d(0)), 99]);
+  const c = A('config').config.quetes;
+  assert.deepStrictEqual(c.map(x => x.action), ['gateau', 'adherer3']);
+  assert.deepStrictEqual(c[0], { nom: 'Quête de test', action: 'gateau', debut: iso(d(-1)), fin: iso(d(1)), bonus: 2 });
+  assert(c[1].nom === 'Quête du mois' && c[1].bonus === 20 && c[1].fin === iso(d(0)));
+  const avant = A('etat', { jeton: t }).points;
+  const e = A('declarer', { jeton: t, action: 'gateau' }); assert.strictEqual(e.miens.gateau.points, 3); assert.strictEqual(e.miens.gateau.quete, 'Quête de test');
+  assert.strictEqual(A('declarer', { jeton: t, action: 'elu' }).miens.elu.points, 2); assert.strictEqual(A('etat', { jeton: t }).miens.elu.quete, '');
+  const f = A('file', { jeton: lea }).file.find(x => x.action === 'gateau' && x.pseudo === 'Tiers'); assert.strictEqual(f.points, 3);
+  q[1][3] = d(-1);                                             // la quête se termine : le bonus déjà déclaré reste acquis
+  assert.strictEqual(A('config').config.quetes.length, 1); assert(A('decider', { jeton: lea, id: f.id, decision: 'valider' }).ok);
+  const ap = A('etat', { jeton: t }); assert.strictEqual(ap.points, avant + 3); assert(ap.miens.gateau.fait && ap.miens.gateau.date);
+  assert.strictEqual(g.sheets['Hauts faits']._data[0].indexOf('quete') >= 0, true);
+});
+ok('fil d\'actualité : dernières validations d\'abord, pseudo masqué si le profil ne l\'est pas', () => {
+  const t = A('entrer', { identifiant: 'tiers', mdp: MDP }).jeton, fil = A('collectif', { jeton: t }).collectif.fil;
+  assert.deepStrictEqual([fil[0].pseudo, fil[0].action, fil[0].quete, fil[0].antenne], ['Tiers', 'gateau', 'Quête de test', 'PACA']);
+  const deSacha = fil.filter(x => x.antenne === 'Île-de-France'); assert(deSacha.length === 2 && deSacha.every(x => x.pseudo === ''));
+  assert.strictEqual(fil.length, 5);
+  assert(fil.every((x, i) => !i || fil[i - 1].date >= x.date)); assert(fil.every(x => !('email' in x)));
+});
 ok('trop de demandes de code et déconnexion', () => {
   for (let i = 0; i < 5; i++) A('demanderCode', { email: 'spam@example.org' });
   assert.strictEqual(A('demanderCode', { email: 'spam@example.org' }).ok, false);

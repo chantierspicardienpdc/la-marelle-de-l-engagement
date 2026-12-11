@@ -37,6 +37,9 @@ Dans le dépôt : **Settings > Pages > Deploy from a branch**, branche `main`, d
   bouton sur la fiche du défi ; `texte_lien` est le texte du bouton (« Écrire au Conseil d'administration »).
 - **Parcours** : un nom, puis jusqu'à huit défis (colonnes `etape1` à `etape8`, dans n'importe quel ordre). Le site les
   regroupe par niveau ; le badge s'obtient avec au moins un défi validé dans chaque niveau du parcours.
+- **Quêtes** : une ligne par quête. `nom` (« Quête de décembre »), `action` (l'identifiant d'un défi de l'onglet
+  Actions), `debut` et `fin` (dates incluses), `bonus` (points en plus, 0 pour une simple mise en avant). La quête
+  s'affiche en haut des défis entre ces deux dates ; le bonus est acquis si le défi est déclaré pendant la quête.
 - **Bénévoles** : la colonne `role` donne accès à la validation (`référent·e`) ou à tout (`salarié·e`).
   La colonne `mot_de_passe` contient une empreinte illisible, jamais le mot de passe. La vider oblige la personne à en
   choisir un nouveau par « Mot de passe oublié ».

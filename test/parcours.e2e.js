@@ -22,6 +22,8 @@ const PORT = 8137, URL0 = `http://localhost:${PORT}/`, out = process.argv[2];
       await fermer(); await p.waitForSelector('#zoom:not([open])', { state: 'attached' }); };
     const shot = async (p, n) => { if (out) await p.screenshot({ path: path.join(out, n + '.png') }); };
 
+    // 0. Une quête du mois est en cours (posée dans l'onglet Quêtes)
+    await (await b.newContext()).request.get(URL0 + '__quete?nom=' + encodeURIComponent('Quête de décembre') + '&action=rmc&bonus=1');
     // 1. Sacha s'inscrit sur téléphone et déclare un haut fait avec photo
     const s = await ouvrir({ width: 390, height: 800 });
     await shot(s, '1-accueil');
@@ -32,6 +34,10 @@ const PORT = 8137, URL0 = `http://localhost:${PORT}/`, out = process.argv[2];
     await shot(s, '2-declaration'); await s.click('#f-send'); await s.waitForSelector('.stamp.wait');
     assert.strictEqual(await s.locator('.progress .big').innerText().then(t => t.replace(/\s+/g, ' ').trim()), '0 point');
 
+    // 1 a. La quête s'affiche en haut des défis, avec son bonus, et se rappelle dans la fiche
+assert(/Quête de décembre/.test(await s.locator('.quete .q-nom').innerText())); assert(/\+1 point bonus, soit 3 points au lieu de 2/.test(await s.locator('.quete').innerText()));
+    assert(/2 points \+ 1 bonus/.test(await s.locator('[data-act="open"][data-v="rmc"].row .hint').innerText()));
+    await s.evaluate(() => window.scrollTo(0, 0)); await s.waitForTimeout(2600); await shot(s, '1b-quete'); await s.click('.quete [data-act="open"]'); assert(/Quête de décembre : \+1 point bonus/.test(await s.locator('#sheet .quete-rappel').innerText())); await s.click('#sheet [data-act="close"]');
     // 1 bis. Sur un appareil tactile, « Prendre une photo » ouvre l'appareil photo ; sur ordinateur, seul « Choisir une image » apparaît
     assert.strictEqual(await s.locator('[data-act="open"][data-v="amis"]').count(), 1); await s.click('[data-act="open"][data-v="amis"]');
     assert(!(await s.locator('#sheet .btn.cam').isVisible()), 'pas de bouton appareil photo à la souris'); assert(await s.locator('#sheet [data-act="photo-fichier"]').isVisible());
@@ -61,6 +67,11 @@ const PORT = 8137, URL0 = `http://localhost:${PORT}/`, out = process.argv[2];
     await agrandir(s, '#sheet button.ph', () => s.click('#zoom .x'), '3c-photo-en-grand-telephone'); assert(await s.locator('#sheet[open]').count() === 1, 'la fiche reste ouverte');
     await s.click('#sheet [data-act="fav"]');
     await s.click('#sheet [data-act="close"]'); await s.click('#tabs a:has-text("Profil")'); await s.waitForSelector('.fav:not(.empty)'); await shot(s, '4-profil');
+    // 3 a. Badges : premier haut fait et photo gagnés, les autres affichent leur avancement
+    assert.deepStrictEqual(await s.locator('.badges li.ok b').allInnerTexts(), ['Premier pas', "Preuve à l'appui"]);
+    assert(/1 \/ 3/.test(await s.locator('.badges li', { hasText: 'Les trois cases' }).innerText())); assert(/1 \/ 5/.test(await s.locator('.badges li', { hasText: 'Touche-à-tout' }).innerText()));
+    assert(/Série en cours : 1 mois/.test(await s.locator('.section', { hasText: 'Mes badges' }).innerText())); assert(/2 badges/.test(await s.locator('.who').innerText()));
+    await s.locator('.badges').scrollIntoViewIfNeeded(); await shot(s, '4-badges');
 
     // 3 bis. Filtres des défis : recherche sans accents, listes Niveau et Statut, remise à zéro
     await s.click('#tabs a:has-text("Défis")'); await s.waitForSelector('#f-q');
@@ -99,6 +110,7 @@ const PORT = 8137, URL0 = `http://localhost:${PORT}/`, out = process.argv[2];
 
     // 4. Vue collective
     await i.click('#tabs a:has-text("Collectif")'); await i.waitForSelector('.photos img'); await agrandir(i, '.photos button.ph', () => i.click('#zoom img')); await shot(i, '5-collectif');
+    assert(/Sacha/.test(await i.locator('.fil li').first().innerText()) && /vente de crêpes/.test(await i.locator('.fil li').first().innerText())); assert.strictEqual(await i.locator('.fil li').count(), 1); await i.evaluate(() => window.scrollTo(0, 0)); await i.waitForTimeout(2600); await shot(i, '5b-fil');
     assert.strictEqual(await i.locator('.tile .v').first().innerText(), '2');
     assert(await i.locator('.person h3', { hasText: 'Sacha' }).count() === 1);
     // 5. Déconnexion, mauvais mot de passe, puis reconnexion par pseudo + mot de passe
