@@ -1,5 +1,5 @@
 /**
- * Hauts faits Concordia : le serveur, dans Google Apps Script.
+ * La marelle de l'engagement (Concordia) : le serveur, dans Google Apps Script.
  * Les données vivent dans ce Google Sheet, les photos dans Google Drive.
  * Première fois : exécuter la fonction « installer », puis Déployer > Nouveau déploiement > Application Web.
  */
@@ -15,7 +15,7 @@ const COLONNES = {
   paliers: ['seuil', 'nom'],
   antennes: ['antenne', 'delegation'],
   reglages: ['cle', 'valeur'],
-  benevoles: ['email', 'pseudo', 'antenne', 'role', 'visible', 'favoris', 'inscrit_le'],
+  benevoles: ['email', 'pseudo', 'antenne', 'role', 'visible', 'favoris', 'inscrit_le', 'mot_de_passe'],
   hautsfaits: ['id', 'date', 'email', 'pseudo', 'antenne', 'action', 'titre', 'points', 'statut', 'note', 'photo',
     'reutilisable', 'decide_par', 'decide_le', 'message'],
   vignettes: ['id', 'image'],
@@ -31,7 +31,7 @@ let _entetes = {};
 
 /* ================= Points d'entrée ================= */
 
-function doGet() { return sortie({ ok: true, service: 'Hauts faits Concordia' }); }
+function doGet() { return sortie({ ok: true, service: "La marelle de l'engagement" }); }
 
 function doPost(e) {
   _entetes = {};
@@ -78,8 +78,8 @@ const API = {
     cache.put('code:' + email, code, 900);
     cache.remove('ess:' + email);
     MailApp.sendEmail({
-      to: email, name: 'Hauts faits Concordia',
-      subject: code + ' : ton code de connexion Hauts faits',
+      to: email, name: "La marelle de l'engagement (Concordia)",
+      subject: code + " : ton code pour La marelle de l'engagement",
       body: 'Bonjour,\n\nTon code de connexion : ' + code + '\nIl est valable 15 minutes.\n\n' +
         "Si tu n'as rien demandé, ignore ce message.\n\nL'équipe Concordia"
     });
@@ -99,21 +99,48 @@ const API = {
     }
     return verrou(function () {
       let b = lire('benevoles').find(function (x) { return x.email === email; });
+      const mdp = String(req.mdp || '');
       if (!b) {
         if (!S(req.pseudo)) return { nouveau: true };
         const pseudo = pseudoValide(req.pseudo, email);
         const antenne = antenneValide(req.antenne);
+        mdpValide(mdp);
         ajouter('benevoles', {
           email: email, pseudo: pseudo, antenne: antenne, role: ROLES[0],
-          visible: req.visible === false ? 'non' : 'oui', favoris: '', inscrit_le: aujourdhui()
+          visible: req.visible === false ? 'non' : 'oui', favoris: '', inscrit_le: aujourdhui(),
+          mot_de_passe: empreinteMdp(mdp)
         });
         b = lire('benevoles').find(function (x) { return x.email === email; });
+      } else {
+        if (!mdp) return { existant: true };
+        mdpValide(mdp);
+        modifier('benevoles', b._ligne, { mot_de_passe: empreinteMdp(mdp) });
       }
       cache.remove('code:' + email);
       purgerSessions();
-      const jeton = Utilities.getUuid() + Utilities.getUuid();
-      ajouter('sessions', { jeton: hacher(jeton), email: email, expire: jour(new Date(Date.now() + 90 * 864e5)) });
-      return Object.assign({ jeton: jeton }, etatDe(b));
+      return Object.assign({ jeton: ouvrirSession(email) }, etatDe(b));
+    });
+  },
+
+  entrer: function (req) {
+    const ident = S(req.identifiant).toLowerCase().slice(0, 120);
+    const mdp = String(req.mdp || '');
+    const faux = 'Identifiant ou mot de passe incorrect.';
+    if (!ident || !mdp) throw refus(faux);
+    const cache = CacheService.getScriptCache();
+    const essais = Number(cache.get('mdp:' + ident) || 0);
+    if (essais >= 8) throw refus("Trop d'essais. Réessaie dans un quart d'heure, ou passe par « Mot de passe oublié ».");
+    const b = lire('benevoles').find(function (x) {
+      return ident.indexOf('@') >= 0 ? x.email === ident : S(x.pseudo).toLowerCase() === ident;
+    });
+    if (!b || !mdpCorrect(mdp, S(b.mot_de_passe))) {
+      cache.put('mdp:' + ident, String(essais + 1), 900);
+      throw refus(faux);
+    }
+    cache.remove('mdp:' + ident);
+    return verrou(function () {
+      purgerSessions();
+      return Object.assign({ jeton: ouvrirSession(b.email) }, etatDe(b));
     });
   },
 
@@ -369,6 +396,49 @@ function utilisateur(req) {
   if (!b) throw refus('Compte introuvable. Reconnecte-toi.', 'session');
   return b;
 }
+function ouvrirSession(email) {
+  const jeton = Utilities.getUuid() + Utilities.getUuid();
+  ajouter('sessions', { jeton: hacher(jeton), email: email, expire: jour(new Date(Date.now() + 90 * 864e5)) });
+  return jeton;
+}
+
+/* Mots de passe : jamais stockés en clair. Le Sheet garde une empreinte salée, calculée en 1 000 tours,
+   puis scellée par une clé secrète conservée hors du Sheet (propriétés du script). */
+const TOURS_MDP = 1000;
+function mdpValide(mdp) {
+  if (mdp.length < 8 || mdp.length > 100) throw refus('Le mot de passe doit faire au moins 8 caractères.');
+}
+function octets(texte) { return Utilities.newBlob(texte).getBytes(); }
+function hexa(o) { return o.map(function (x) { return ((x + 256) % 256).toString(16).padStart(2, '0'); }).join(''); }
+function cleSecrete() {
+  const p = PropertiesService.getScriptProperties();
+  let v = p.getProperty('cle_mdp');
+  if (!v) { v = Utilities.getUuid() + Utilities.getUuid(); p.setProperty('cle_mdp', v); }
+  return v;
+}
+function calculMdp(mdp, sel, tours) {
+  const cle = octets(mdp);
+  let u = Utilities.computeHmacSha256Signature(octets(sel + '\u0001'), cle);
+  const res = u.slice();
+  for (let i = 1; i < tours; i++) {
+    u = Utilities.computeHmacSha256Signature(u, cle);
+    for (let j = 0; j < res.length; j++) res[j] ^= u[j];
+  }
+  return hexa(Utilities.computeHmacSha256Signature(res, octets(cleSecrete())));
+}
+function empreinteMdp(mdp) {
+  const sel = Utilities.getUuid().replace(/-/g, '');
+  return ['v1', TOURS_MDP, sel, calculMdp(mdp, sel, TOURS_MDP)].join('$');
+}
+function mdpCorrect(mdp, stocke) {
+  const p = S(stocke).split('$');
+  if (p.length !== 4 || p[0] !== 'v1') return false;
+  const attendu = p[3], obtenu = calculMdp(mdp, p[2], Number(p[1]) || TOURS_MDP);
+  let diff = attendu.length ^ obtenu.length;
+  for (let i = 0; i < obtenu.length; i++) diff |= obtenu.charCodeAt(i) ^ (attendu.charCodeAt(i) || 0);
+  return diff === 0;
+}
+
 function exigerReferent(b) { if (!estReferent(b)) throw refus('Cette page est réservée aux référent·es.'); }
 function estSalarie(b) { return /^s/i.test(S(b.role)); }
 function estReferent(b) { return /^[rs]/i.test(S(b.role)); }
@@ -430,7 +500,12 @@ function feuille(k) {
 function entetes(k) {
   if (!_entetes[k]) {
     const sh = feuille(k);
-    _entetes[k] = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0].map(S);
+    const tete = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0].map(S);
+    while (tete.length && tete[tete.length - 1] === '') tete.pop();
+    if (tete.length) COLONNES[k].forEach(function (c) {
+      if (tete.indexOf(c) < 0) { tete.push(c); sh.getRange(1, tete.length).setValue(c).setFontWeight('bold'); }
+    });
+    _entetes[k] = tete;
   }
   return _entetes[k];
 }
@@ -515,7 +590,7 @@ function installer() {
   if (moi && !lire('benevoles').some(function (b) { return b.email === moi; })) {
     ajouter('benevoles', {
       email: moi, pseudo: moi.split('@')[0].slice(0, 24), antenne: 'Île-de-France', role: ROLES[2],
-      visible: 'non', favoris: '', inscrit_le: aujourdhui()
+      visible: 'non', favoris: '', inscrit_le: aujourdhui(), mot_de_passe: ''
     });
   }
 

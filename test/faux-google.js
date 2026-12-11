@@ -56,7 +56,10 @@ function creer() {
     Utilities: { getUuid: () => crypto.randomUUID(),
       computeDigest: (_a, t) => Array.from(crypto.createHash('sha256').update(t, 'utf8').digest()).map(b => b > 127 ? b - 256 : b),
       DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
-      base64Decode: s => Array.from(Buffer.from(s, 'base64')), newBlob: (bytes, type, name) => ({ bytes, type, name }),
+      base64Decode: s => Array.from(Buffer.from(s, 'base64')),
+      newBlob: (bytes, type, name) => ({ bytes, type, name, getBytes: () => Array.from(Buffer.from(bytes, 'utf8')).map(b => b > 127 ? b - 256 : b) }),
+      computeHmacSha256Signature: (v, k) => { if (!Array.isArray(v) || !Array.isArray(k)) throw new Error('octets attendus');
+        return Array.from(crypto.createHmac('sha256', Buffer.from(k.map(b => (b + 256) % 256))).update(Buffer.from(v.map(b => (b + 256) % 256))).digest()).map(b => b > 127 ? b - 256 : b); },
       formatDate: (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` },
     CacheService: { getScriptCache: () => ({ get: k => cache.has(k) ? cache.get(k) : null, put: (k, v) => { cache.set(k, v); }, remove: k => { cache.delete(k); } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },

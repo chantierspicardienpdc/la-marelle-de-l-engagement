@@ -1,4 +1,4 @@
-/* Hauts faits Concordia : le site. Il parle au Google Sheet par l'adresse indiquée dans config.js. */
+/* La marelle de l'engagement (Concordia) : le site. Il parle au Google Sheet par l'adresse indiquée dans config.js. */
 (function () {
 'use strict';
 
@@ -19,7 +19,7 @@ let jeton = garde.get('hf_jeton');
 let FILE = null, COLL = null;
 const VIG = {};          // vignettes déjà chargées
 let filtre = { lvl: 0, st: 'all' };
-let login = { etape: 'mail', email: '', code: '' };
+let login = { etape: 'entrer', email: '', code: '', motif: 'creer' };
 let hit = null, occupe = 0, brouillon = null;
 
 /* ---------- échanges avec le serveur ---------- */
@@ -40,7 +40,7 @@ async function api(fn, data) {
   } finally { if (--occupe === 0) document.body.classList.remove('busy'); }
 }
 function prendreEtat(j) { E = { moi: j.moi, miens: j.miens || {}, points: j.points || 0, aValider: j.aValider || 0 }; COLL = null; }
-function oublier() { jeton = null; E = null; FILE = null; COLL = null; garde.set('hf_jeton', null); login = { etape: 'mail', email: '', code: '' }; }
+function oublier() { jeton = null; E = null; FILE = null; COLL = null; garde.set('hf_jeton', null); login = { etape: 'entrer', email: '', code: '', motif: 'creer' }; }
 function poserConfig(c) { C = c; A = {}; c.actions.forEach(a => { A[a.id] = a; }); }
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 3600); }
 
@@ -73,10 +73,21 @@ function renderLogin() {
   const box = $('#login');
   if (E || !C) { box.innerHTML = ''; return; }
   let h = '';
-  if (login.etape === 'mail') {
-    h = `<h2>Ouvre ton carnet</h2><p class="muted">Pas de mot de passe : tu reçois un code par e-mail.</p>
-      <form id="f-mail"><div class="field"><label for="l-mail">Ton adresse e-mail</label><input type="email" id="l-mail" required autocomplete="email" value="${esc(login.email)}"></div>
-      <div class="acts"><button type="submit" class="btn pri">Recevoir mon code</button></div></form>`;
+  const champMdp = (id, label, auto) => `<div class="field"><label for="${id}">${label}</label><input type="password" id="${id}" required minlength="8" maxlength="100" autocomplete="${auto}"></div>`;
+  if (login.etape === 'entrer') {
+    h = `<h2>Ouvre ton carnet</h2>
+      <form id="f-entrer"><div class="field"><label for="l-ident">E-mail ou pseudo</label><input type="text" id="l-ident" required autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(login.email)}"></div>
+      <div class="field"><label for="l-mdp">Mot de passe</label><input type="password" id="l-mdp" required autocomplete="current-password"></div>
+      <div class="acts"><button type="submit" class="btn pri">Me connecter</button><button type="button" class="btn" data-act="login-creer">Créer mon carnet</button></div>
+      <p class="small"><button type="button" class="link" data-act="login-oubli">Mot de passe oublié ou première connexion</button></p></form>`;
+  } else if (login.etape === 'mail') {
+    h = `<h2>${login.motif === 'oubli' ? 'Choisir un nouveau mot de passe' : 'Crée ton carnet'}</h2><p class="muted">${login.motif === 'oubli' ? "On t'envoie un code par e-mail pour vérifier que c'est bien toi." : 'On vérifie ton adresse une seule fois, avec un code envoyé par e-mail.'}</p>
+      <form id="f-mail"><div class="field"><label for="l-mail">Ton adresse e-mail</label><input type="email" id="l-mail" required autocomplete="email" value="${esc(login.email.indexOf('@') > 0 ? login.email : '')}"></div>
+      <div class="acts"><button type="submit" class="btn pri">Recevoir mon code</button><button type="button" class="btn" data-act="login-entrer">J'ai déjà un mot de passe</button></div></form>`;
+  } else if (login.etape === 'mdp') {
+    h = `<h2>Ton nouveau mot de passe</h2><p class="muted">Tu as déjà un carnet avec cette adresse. Choisis le mot de passe qui servira à tes prochaines connexions.</p>
+      <form id="f-mdp">${champMdp('l-nmdp', 'Nouveau mot de passe (8 caractères au moins)', 'new-password')}
+      <div class="acts"><button type="submit" class="btn pri">Enregistrer et me connecter</button></div></form>`;
   } else if (login.etape === 'code') {
     h = `<h2>Ton code</h2><p class="muted">Code à 6 chiffres envoyé à ${esc(login.email)}. Pense à regarder dans les indésirables.</p>
       <form id="f-code"><div class="field"><label for="l-code">Code reçu</label><input type="text" class="code" id="l-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></div>
@@ -85,6 +96,7 @@ function renderLogin() {
     h = `<h2>Bienvenue !</h2><p class="muted">Dernière étape : choisis ton pseudo et ton antenne.</p>
       <form id="f-nouveau"><div class="field"><label for="l-pseudo">Pseudo</label><input type="text" id="l-pseudo" required minlength="2" maxlength="24" autocomplete="nickname"></div>
       <div class="field"><label for="l-antenne">Ton antenne</label><select id="l-antenne" required><option value="">Choisir…</option>${optionsAntennes('')}</select></div>
+      ${champMdp('l-nmdp', 'Mot de passe (8 caractères au moins)', 'new-password')}
       <label class="check" for="l-visible"><input type="checkbox" id="l-visible" checked><span>Afficher mon profil aux autres bénévoles <span class="muted">(pseudo, antenne, points, favoris)</span></span></label>
       <div class="acts"><button type="submit" class="btn pri">Créer mon carnet</button></div></form>`;
   }
@@ -95,7 +107,7 @@ function optionsAntennes(sel) {
   C.antennes.forEach(a => { (groupes[a.delegation] = groupes[a.delegation] || []).push(a.antenne); });
   return Object.keys(groupes).map(d => `<optgroup label="${esc(d)}">${groupes[d].map(n => `<option${n === sel ? ' selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>`).join('');
 }
-function connecter(j) { jeton = j.jeton; garde.set('hf_jeton', jeton); prendreEtat(j); login = { etape: 'mail', email: '', code: '' }; toast(`Bienvenue, ${E.moi.pseudo} !`); render(); }
+function connecter(j) { jeton = j.jeton; garde.set('hf_jeton', jeton); prendreEtat(j); login = { etape: 'entrer', email: '', code: '', motif: 'creer' }; toast(`Bienvenue, ${E.moi.pseudo} !`); render(); }
 
 /* ---------- vues ---------- */
 const VIEWS = {
@@ -306,8 +318,10 @@ document.addEventListener('click', async e => {
       case 'st': filtre.st = v; break;
       case 'open': openSheet(v); return;
       case 'close': d.close(); return;
-      case 'go-login': d.close(); window.scrollTo(0, 0); { const i = $('#l-mail') || $('#l-code') || $('#l-pseudo'); if (i) i.focus(); } return;
+      case 'go-login': d.close(); window.scrollTo(0, 0); { const i = $('#l-ident') || $('#l-mail') || $('#l-code') || $('#l-pseudo') || $('#l-nmdp'); if (i) i.focus(); } return;
       case 'login-retour': login.etape = 'mail'; renderLogin(); return;
+      case 'login-entrer': login.etape = 'entrer'; renderLogin(); return;
+      case 'login-creer': case 'login-oubli': { const i = $('#l-ident'); if (i) login.email = i.value.trim(); login.motif = el.dataset.act === 'login-oubli' ? 'oubli' : 'creer'; login.etape = 'mail'; renderLogin(); $('#l-mail').focus(); return; }
       case 'fav': await basculerFavori(v); if (d.open) openSheet(v); break;
       case 'withdraw': prendreEtat(await api('retirer', { action: v })); FILE = null; d.close(); toast('Demande retirée'); break;
       case 'approve': { const x = FILE.find(f => f.id === v); poserFile((await api('decider', { id: v, decision: 'valider' })).file); COLL = null; toast(`Validé : +${pl(x.points, 'point')} pour ${x.pseudo}`); break; }
@@ -334,16 +348,23 @@ document.addEventListener('change', async e => {
 document.addEventListener('submit', async e => {
   const f = e.target; e.preventDefault();
   try {
-    if (f.id === 'f-mail') {
+    if (f.id === 'f-entrer') {
+      login.email = $('#l-ident').value.trim();
+      connecter(await api('entrer', { identifiant: login.email, mdp: $('#l-mdp').value }));
+    } else if (f.id === 'f-mdp') {
+      connecter(await api('connexion', { email: login.email, code: login.code, mdp: $('#l-nmdp').value }));
+    } else if (f.id === 'f-mail') {
       login.email = $('#l-mail').value.trim();
       await api('demanderCode', { email: login.email });
       login.etape = 'code'; renderLogin(); $('#l-code').focus();
     } else if (f.id === 'f-code') {
       login.code = $('#l-code').value.trim();
       const j = await api('connexion', { email: login.email, code: login.code });
-      if (j.nouveau) { login.etape = 'profil'; renderLogin(); $('#l-pseudo').focus(); } else connecter(j);
+      if (j.nouveau) { login.etape = 'profil'; renderLogin(); $('#l-pseudo').focus(); }
+      else if (j.existant) { login.etape = 'mdp'; renderLogin(); $('#l-nmdp').focus(); }
+      else connecter(j);
     } else if (f.id === 'f-nouveau') {
-      connecter(await api('connexion', { email: login.email, code: login.code, pseudo: $('#l-pseudo').value, antenne: $('#l-antenne').value, visible: $('#l-visible').checked }));
+      connecter(await api('connexion', { email: login.email, code: login.code, pseudo: $('#l-pseudo').value, antenne: $('#l-antenne').value, visible: $('#l-visible').checked, mdp: $('#l-nmdp').value }));
     } else if (f.id === 'f') {
       const id = $('#sheet .sheet').dataset.id, b = brouillon || {};
       const j = await api('declarer', { action: id, note: $('#f-note').value.trim(), photo: b.photo || '', vignette: b.vignette || '', reutilisable: $('#f-consent').checked && !!b.photo });

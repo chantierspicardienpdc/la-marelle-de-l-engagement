@@ -1,7 +1,8 @@
-# Hauts faits Concordia
+# La marelle de l'engagement
 
 Le carnet des bénévoles : chacun·e déclare ses actions (avec une photo si possible), un·e référent·e valide, les points
-s'additionnent. Le site est hébergé par GitHub Pages, les données vivent dans un Google Sheet et les photos dans Google Drive.
+s'additionnent. On crée son carnet avec son e-mail (vérifié une fois par un code), puis on se connecte avec son e-mail ou son pseudo et un
+mot de passe. Le site est hébergé par GitHub Pages, les données vivent dans un Google Sheet et les photos dans Google Drive.
 
 | Dossier | Contenu |
 |---|---|
@@ -33,6 +34,8 @@ Dans le dépôt : **Settings > Pages > Deploy from a branch**, branche `main`, d
 - **Actions**, **Parcours**, **Paliers**, **Antennes**, **Réglages** : le contenu du site. Toute modification apparaît
   au prochain chargement. Pour retirer une action, mettre `non` dans la colonne `actif` plutôt que supprimer la ligne.
 - **Bénévoles** : la colonne `role` donne accès à la validation (`référent·e`) ou à tout (`salarié·e`).
+  La colonne `mot_de_passe` contient une empreinte illisible, jamais le mot de passe. La vider oblige la personne à en
+  choisir un nouveau par « Mot de passe oublié ».
 - **Hauts faits** : toutes les déclarations. On peut aussi valider à la main en changeant la colonne `statut`.
 - **Réglages > inscription** : `ouverte` (tout le monde peut créer son carnet) ou `liste` (seules les adresses déjà
   présentes dans l'onglet Bénévoles).

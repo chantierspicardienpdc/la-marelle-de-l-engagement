@@ -40,7 +40,7 @@ button{cursor:pointer}
 .top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding-top:18px;padding-bottom:14px}
 .brand{display:flex;gap:12px;align-items:center}
 .brand .seal{width:46px;height:46px;border-radius:50%;border:2.5px solid var(--accent);outline:1.5px solid var(--accent);outline-offset:-7px;display:grid;place-items:center;color:var(--accent);font:800 15px var(--display);transform:rotate(-9deg);flex:none}
-.brand h1{font-size:1.55rem;font-weight:800;letter-spacing:-.02em}
+.brand h1{font-size:clamp(1.2rem,4.6vw,1.55rem);font-weight:800;letter-spacing:-.02em}
 .brand span{display:block;font-size:.84rem;color:var(--muted)}
 .seg{display:inline-flex;border:1.5px solid var(--ink);border-radius:999px;padding:3px;gap:3px;background:var(--card)}
 .seg button{border:0;background:none;padding:6px 14px;border-radius:999px;font-weight:700;font-size:.9rem}
@@ -206,7 +206,7 @@ body.busy button[type=submit],body.busy .btn{opacity:.6;pointer-events:none}
 .me{font-weight:800;text-decoration:none;color:var(--ink);border:1.5px solid var(--ink);border-radius:999px;padding:6px 14px;background:var(--card);font-size:.92rem}
 .login{background:var(--card);border:1.5px solid var(--ink);border-radius:10px;padding:18px 20px;margin-top:18px;display:flex;flex-direction:column;gap:12px;max-width:560px}
 .login form{display:flex;flex-direction:column;gap:12px}
-.field input[type=email],.field input[type=text],.field select{border:1.5px solid var(--line);border-radius:8px;background:var(--paper);padding:10px;width:100%}
+.field input[type=email],.field input[type=text],.field input[type=password],.field select{border:1.5px solid var(--line);border-radius:8px;background:var(--paper);padding:10px;width:100%}
 .code{font:800 1.5rem var(--mono);letter-spacing:.3em;text-align:center}
 .people{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
 .person{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:6px}

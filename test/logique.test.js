@@ -2,11 +2,13 @@ const assert = require('assert'); const { creer } = require('./faux-google');
 const g = creer(); const A = g.appel; let n = 0;
 const ok = (nom, f) => { f(); n++; console.log('  ok  ' + nom); };
 const IMG = 'data:image/jpeg;base64,' + Buffer.from('fausse image').toString('base64');
+const MDP = 'marelle-2026!';
 const code = () => g.mails[g.mails.length - 1].subject.slice(0, 6);
 function inscrire(email, pseudo, antenne) {
   assert(A('demanderCode', { email }).ok);
   const c = code(); const r1 = A('connexion', { email, code: c }); assert(r1.ok && r1.nouveau);
-  const r2 = A('connexion', { email, code: c, pseudo, antenne, visible: true }); assert(r2.ok && r2.jeton, JSON.stringify(r2)); return r2.jeton;
+  assert.strictEqual(A('connexion', { email, code: c, pseudo, antenne, mdp: 'court' }).ok, false, 'mot de passe trop court refusé');
+  const r2 = A('connexion', { email, code: c, pseudo, antenne, visible: true, mdp: MDP }); assert(r2.ok && r2.jeton, JSON.stringify(r2)); return r2.jeton;
 }
 let sacha, ines, staff;
 ok('installation : onglets, catalogue, dossiers à côté du Sheet', () => {
@@ -29,6 +31,28 @@ ok('connexion : code par e-mail, inscription, mauvais code refusé', () => {
   const e = A('etat', { jeton: sacha }); assert(e.ok && e.moi.pseudo === 'Sacha' && e.moi.delegation === 'Siège national' && e.moi.role === 'benevole');
   assert.strictEqual(A('etat', { jeton: 'x'.repeat(40) }).code, 'session');
   assert(!JSON.stringify(g.sheets['Sessions']._data).includes(sacha), 'le jeton ne doit pas être stocké en clair');
+});
+ok('mot de passe : connexion par e-mail ou pseudo, jamais stocké en clair, oubli', () => {
+  const r = A('entrer', { identifiant: 'SACHA@example.org', mdp: MDP }); assert(r.ok && r.jeton && r.moi.pseudo === 'Sacha', JSON.stringify(r));
+  assert(A('entrer', { identifiant: 'inès', mdp: MDP }).ok, 'connexion par pseudo');
+  assert.strictEqual(A('entrer', { identifiant: 'sacha', mdp: 'mauvais-mot-de-passe' }).ok, false);
+  assert.strictEqual(A('entrer', { identifiant: 'inconnu@example.org', mdp: MDP }).erreur, A('entrer', { identifiant: 'sacha', mdp: 'x' }).erreur);
+  const feuille = JSON.stringify(g.sheets['Bénévoles']._data); assert(!feuille.includes(MDP) && feuille.includes('v1$1000$'));
+  const [a, b] = g.sheets['Bénévoles']._data.slice(2).map(l => l[7]); assert(a !== b, 'deux empreintes différentes pour le même mot de passe');
+  // compte créé par l'installation : pas de mot de passe, donc passage par le code
+  assert.strictEqual(A('entrer', { identifiant: 'equipe@example.org', mdp: MDP }).ok, false);
+  A('demanderCode', { email: 'sacha@example.org' }); const c = code();
+  assert.strictEqual(A('connexion', { email: 'sacha@example.org', code: c }).existant, true);
+  assert(A('connexion', { email: 'sacha@example.org', code: c, mdp: 'nouveau-secret-9' }).jeton);
+  assert.strictEqual(A('entrer', { identifiant: 'sacha', mdp: MDP }).ok, false); assert(A('entrer', { identifiant: 'sacha', mdp: 'nouveau-secret-9' }).ok);
+  for (let i = 0; i < 8; i++) A('entrer', { identifiant: 'force@example.org', mdp: 'x' });
+  assert(/Trop d'essais/.test(A('entrer', { identifiant: 'force@example.org', mdp: 'x' }).erreur));
+});
+ok('mise à jour : la colonne mot_de_passe se crée toute seule sur un Sheet déjà installé', () => {
+  const g2 = creer(); g2.installer(); const d = g2.sheets['Bénévoles']._data; d.forEach(l => l.splice(7, 1)); assert.strictEqual(d[0].length, 7);
+  g2.appel('demanderCode', { email: 'equipe@example.org' }); const c = g2.mails[0].subject.slice(0, 6);
+  assert(g2.appel('connexion', { email: 'equipe@example.org', code: c, mdp: MDP }).jeton);
+  assert.strictEqual(d[0][7], 'mot_de_passe'); assert(g2.appel('entrer', { identifiant: 'equipe@example.org', mdp: MDP }).ok);
 });
 ok('pseudo déjà pris et antenne inconnue refusés', () => {
   A('demanderCode', { email: 'z@example.org' }); const c = code();
@@ -82,7 +106,7 @@ ok('devenir référent·e : validé par l\'équipe salariée seulement, rôle do
   A('declarer', { jeton: sacha, action: 'referent' });
   const d = A('file', { jeton: ines }).file.find(x => x.action === 'referent'); assert(d.reserve);
   assert.strictEqual(A('decider', { jeton: ines, id: d.id, decision: 'valider' }).ok, false);
-  A('demanderCode', { email: 'equipe@example.org' }); staff = A('connexion', { email: 'equipe@example.org', code: code() }).jeton; assert(staff);
+  A('demanderCode', { email: 'equipe@example.org' }); staff = A('connexion', { email: 'equipe@example.org', code: code(), mdp: MDP }).jeton; assert(staff);
   const f = A('file', { jeton: staff }).file.find(x => x.action === 'referent'); assert(!f.reserve);
   assert(A('decider', { jeton: staff, id: f.id, decision: 'valider' }).ok);
   const e = A('etat', { jeton: sacha }); assert(e.moi.role === 'referent' && e.points === 5);
@@ -101,7 +125,7 @@ ok('collectif : totaux, délégations, galerie, profils visibles', () => {
 ok('vignette : privée tant que non partagée', () => {
   const hid = A('etat', { jeton: sacha }).miens.ag.id;
   assert.strictEqual(A('vignette', { jeton: sacha, id: hid }).image, IMG);
-  inscrire('tiers@example.org', 'Tiers', 'PACA'); const t = A('connexion', { email: 'tiers@example.org', code: (A('demanderCode', { email: 'tiers@example.org' }), code()) }).jeton;
+  inscrire('tiers@example.org', 'Tiers', 'PACA'); const t = A('entrer', { identifiant: 'tiers', mdp: MDP }).jeton; assert(t);
   assert.strictEqual(A('vignette', { jeton: t, id: hid }).image, IMG); // validée et réutilisable : visible
   A('declarer', { jeton: sacha, action: 'amis', photo: IMG, vignette: IMG, reutilisable: false });
   assert.strictEqual(A('vignette', { jeton: t, id: A('etat', { jeton: sacha }).miens.amis.id }).ok, false);

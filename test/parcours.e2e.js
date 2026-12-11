@@ -7,11 +7,11 @@ const PORT = 8137, URL0 = `http://localhost:${PORT}/`, out = process.argv[2];
   try {
     const mail = async p => (await (await p.request.get(URL0 + '__mail')).json()).subject.slice(0, 6);
     const ouvrir = async (vp) => { const c = await b.newContext({ viewport: vp, deviceScaleFactor: 1 }); const p = await c.newPage();
-      p.on('pageerror', e => errs.push(String(e))); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); }); await p.goto(URL0); await p.waitForSelector('#f-mail'); return p; };
+      p.on('pageerror', e => errs.push(String(e))); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); }); await p.goto(URL0); await p.waitForSelector('#f-entrer'); return p; };
     const inscrire = async (p, email, pseudo, antenne) => {
-      await p.fill('#l-mail', email); await p.click('#f-mail button[type=submit]'); await p.waitForSelector('#l-code');
+      await p.click('[data-act="login-creer"]'); await p.fill('#l-mail', email); await p.click('#f-mail button[type=submit]'); await p.waitForSelector('#l-code');
       await p.fill('#l-code', await mail(p)); await p.click('#f-code button[type=submit]'); await p.waitForSelector('#l-pseudo');
-      await p.fill('#l-pseudo', pseudo); await p.selectOption('#l-antenne', antenne); await p.click('#f-nouveau button[type=submit]'); await p.waitForSelector('.progress'); };
+      await p.fill('#l-pseudo', pseudo); await p.selectOption('#l-antenne', antenne); await p.fill('#l-nmdp', 'marelle-2026!'); await p.click('#f-nouveau button[type=submit]'); await p.waitForSelector('.progress'); };
     const shot = async (p, n) => { if (out) await p.screenshot({ path: path.join(out, n + '.png') }); };
 
     // 1. Sacha s'inscrit sur téléphone et déclare un haut fait avec photo
@@ -42,8 +42,16 @@ const PORT = 8137, URL0 = `http://localhost:${PORT}/`, out = process.argv[2];
     await i.click('#tabs a:has-text("Collectif")'); await i.waitForSelector('.photos img'); await shot(i, '5-collectif');
     assert.strictEqual(await i.locator('.tile .v').first().innerText(), '2');
     assert(await i.locator('.person h3', { hasText: 'Sacha' }).count() === 1);
-    // 5. Déconnexion
-    await s.click('[data-act="logout"]'); await s.waitForSelector('#f-mail');
+    // 5. Déconnexion, mauvais mot de passe, puis reconnexion par pseudo + mot de passe
+    await s.click('[data-act="logout"]'); await s.waitForSelector('#f-entrer'); await shot(s, '6-connexion');
+    await s.fill('#l-ident', 'sacha'); await s.fill('#l-mdp', 'pas-le-bon'); await s.click('#f-entrer button[type=submit]');
+    await s.waitForSelector('#toast.on:has-text("incorrect")');
+    await s.fill('#l-ident', 'sacha'); await s.fill('#l-mdp', 'marelle-2026!'); await s.click('#f-entrer button[type=submit]'); await s.waitForSelector('.progress');
+    // 6. Mot de passe oublié : code par e-mail, nouveau mot de passe
+    await s.click('#tabs a:has-text("Profil")'); await s.click('[data-act="logout"]'); await s.waitForSelector('#f-entrer');
+    await s.click('[data-act="login-oubli"]'); await s.fill('#l-mail', 'sacha@example.org'); await s.click('#f-mail button[type=submit]'); await s.waitForSelector('#l-code');
+    await s.fill('#l-code', await mail(s)); await s.click('#f-code button[type=submit]'); await s.waitForSelector('#f-mdp');
+    await s.fill('#l-nmdp', 'nouveau-secret-9'); await s.click('#f-mdp button[type=submit]'); await s.waitForSelector('.progress');
     assert.deepStrictEqual(errs, []);
     console.log('Parcours complet réussi, aucune erreur dans le navigateur');
   } finally { await b.close(); srv.kill(); }
