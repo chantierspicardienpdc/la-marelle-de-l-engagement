@@ -130,6 +130,18 @@ ok('vignette : privée tant que non partagée', () => {
   A('declarer', { jeton: sacha, action: 'amis', photo: IMG, vignette: IMG, reutilisable: false });
   assert.strictEqual(A('vignette', { jeton: t, id: A('etat', { jeton: sacha }).miens.amis.id }).ok, false);
 });
+ok('photo en grand : l\'original de Drive, mêmes droits que la vignette, aperçu si le fichier manque', () => {
+  const t = A('entrer', { identifiant: 'tiers', mdp: MDP }).jeton;
+  const ag = A('etat', { jeton: sacha }).miens.ag.id, amis = A('etat', { jeton: sacha }).miens.amis.id;
+  assert(!A('photo', { jeton: sacha, id: ag }).reduite);
+  assert.strictEqual(A('photo', { jeton: sacha, id: ag }).image, IMG); assert.strictEqual(A('photo', { jeton: t, id: ag }).image, IMG);
+  assert.strictEqual(A('photo', { jeton: sacha, id: amis }).image, IMG);          // la sienne, non partagée
+  assert.strictEqual(A('photo', { jeton: t, id: amis }).ok, false);               // pas celle des autres
+  assert.strictEqual(A('photo', { jeton: ines, id: amis }).image, IMG);           // référente : pour valider
+  assert.strictEqual(A('photo', { id: ag }).code, 'session'); assert.strictEqual(A('photo', { jeton: t, id: 'inconnu' }).image, '');
+  const fichier = g.files[g.sheets['Hauts faits']._data.find(r => r[0] === ag)[10].match(/[-\w]{25,}/)[0]];
+  fichier.trashed = true; const r = A('photo', { jeton: t, id: ag }); assert(r.ok && r.reduite && r.image === IMG); fichier.trashed = false;
+});
 ok('adresses @concordia.fr : valident les autres, jamais soi-même, ni « devenir référent·e »', () => {
   const reg = g.sheets['Réglages']._data, ben = g.sheets['Bénévoles']._data;
   assert(reg.some(r => r[0] === 'domaine_validation' && r[1] === 'concordia.fr'));

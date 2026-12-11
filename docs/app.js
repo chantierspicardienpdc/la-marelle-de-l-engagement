@@ -58,14 +58,15 @@ function stamp(id, big) {
   if (st === 'pending') return `<span class="stamp wait${cls}"><b>En<br>attente</b></span>`;
   return `<span class="stamp no"><b>À revoir</b></span>`;
 }
-function photoBox(niveau, image, alt) {
+function photoBox(niveau, image, alt, id, legende) {
+  if (image && id) return `<button type="button" class="ph l${niveau}" data-act="zoom" data-v="${esc(id)}" data-legende="${esc(legende || '')}" aria-label="${esc(alt || 'Photo')}. Afficher en grand"><img src="${esc(image)}" alt=""></button>`;
   if (image) return `<div class="ph l${niveau}"><img src="${esc(image)}" alt="${esc(alt || 'Photo')}"></div>`;
   return `<div class="ph" style="background:var(--card)">Sans photo</div>`;
 }
 function maPhoto(id) {
   const m = E.miens[id]; if (!m || !m.photo) return '';
-  if (VIG[m.id]) return photoBox(A[id].niveau, VIG[m.id], 'Ta photo');
-  api('vignette', { id: m.id }).then(j => { VIG[m.id] = j.image || ' '; const el = document.querySelector(`[data-vig="${m.id}"]`); if (el && j.image) el.outerHTML = photoBox(A[id].niveau, j.image, 'Ta photo'); }).catch(() => {});
+  if (VIG[m.id]) return photoBox(A[id].niveau, VIG[m.id], 'Ta photo', m.id, A[id].titre);
+  api('vignette', { id: m.id }).then(j => { VIG[m.id] = j.image || ' '; const el = document.querySelector(`[data-vig="${m.id}"]`); if (el && j.image) el.outerHTML = photoBox(A[id].niveau, j.image, 'Ta photo', m.id, A[id].titre); }).catch(() => {});
   return `<div class="ph l${A[id].niveau}" data-vig="${esc(m.id)}">Chargement de la photo…</div>`;
 }
 
@@ -227,7 +228,7 @@ const VIEWS = {
     </section>
     <section class="section"><h3>Photothèque</h3>
       <p class="small muted">Les dernières photos validées dont l'auteur·ice a autorisé la réutilisation. L'équipe retrouve les originaux dans le Drive.</p>
-      ${c.galerie.length ? `<div class="photos">${c.galerie.map(g => `<figure class="photo">${photoBox((A[g.action] || {}).niveau || 1, g.image, 'Photo de ' + g.pseudo)}<figcaption><strong>${esc(g.pseudo)}</strong> · ${fmt(g.date)}<br><span class="muted">${esc(g.titre)}</span></figcaption></figure>`).join('')}</div>` : `<p class="muted">Pas encore de photo partagée.</p>`}
+      ${c.galerie.length ? `<div class="photos">${c.galerie.map(g => `<figure class="photo">${photoBox((A[g.action] || {}).niveau || 1, g.image, 'Photo de ' + g.pseudo, g.id, g.pseudo + ' · ' + g.titre)}<figcaption><strong>${esc(g.pseudo)}</strong> · ${fmt(g.date)}<br><span class="muted">${esc(g.titre)}</span></figcaption></figure>`).join('')}</div>` : `<p class="muted">Pas encore de photo partagée.</p>`}
     </section>
     <section class="section"><h3>Les bénévoles</h3>
       ${c.benevoles.length ? `<div class="people">${c.benevoles.map(b => { const fav = b.favoris.filter(id => A[id]);
@@ -240,7 +241,7 @@ const VIEWS = {
     return `<div class="section"><h2>À valider</h2><p class="lead">${FILE.length ? `${pl(FILE.length, 'demande')} en attente. Un clic suffit : les points sont crédités et le tampon apparaît dans le carnet de la personne.` : 'Aucune demande en attente. Beau travail.'}</p></div>
     <div class="queue">${FILE.map(x => { const niv = (A[x.action] || {}).niveau || 1;
       const bloque = x.mien ? "C'est ta demande : un·e autre référent·e doit la valider." : x.reserve ? "Seule l'équipe salariée valide ce haut fait." : '';
-      return `<article class="sub l${niv}">${photoBox(niv, x.image, 'Photo envoyée par ' + x.pseudo)}<div>
+      return `<article class="sub l${niv}">${photoBox(niv, x.image, 'Photo envoyée par ' + x.pseudo, x.id, x.pseudo + ' · ' + x.titre)}<div>
         <p class="meta">${esc(x.pseudo)} · Antenne ${esc(x.antenne)} · ${fmtLong(x.date)}</p>
         <p class="t">${esc(x.titre)}</p>
         ${x.note ? `<blockquote>« ${esc(x.note)} »</blockquote>` : ''}
@@ -294,6 +295,27 @@ function openAsk(hid) {
   if (!d.open) d.showModal();
 }
 
+/* ---------- photo en grand ---------- */
+const GRAND = {};        // photos d'origine déjà chargées
+async function openZoom(id, el) {
+  const z = $('#zoom'), vue = el.querySelector('img'), apercu = vue ? vue.src : '', legende = el.dataset.legende || '';
+  const ratio = vue && vue.naturalHeight ? (vue.naturalWidth / vue.naturalHeight).toFixed(4) : '1.3333';   // l'aperçu a les proportions de l'original
+  z.dataset.id = id;
+  z.innerHTML = `<figure class="zoom"><button type="button" class="x" data-act="zoom-close" aria-label="Fermer la photo">×</button>
+    <img src="${esc(GRAND[id] || apercu)}" alt="${esc(legende || 'Photo')}"${GRAND[id] ? '' : ' class="flou"'} style="--r:${ratio}" data-act="zoom-close">
+    <figcaption>${legende ? `<strong>${esc(legende)}</strong>` : ''}<span id="zoom-etat" role="status">${GRAND[id] ? '' : 'Chargement de la photo en grand…'}</span></figcaption></figure>`;
+  if (!z.open) z.showModal();
+  if (GRAND[id]) return;
+  let j = null;
+  try { j = await api('photo', { id: id }); } catch (_) {}
+  if (j && j.image && !j.reduite) GRAND[id] = j.image;
+  if (z.dataset.id !== id || !z.open) return;
+  const img = z.querySelector('img'), etat = $('#zoom-etat');
+  if (GRAND[id]) { img.src = GRAND[id]; etat.textContent = ''; }
+  else etat.textContent = "La photo d'origine n'est pas disponible : voici l'aperçu.";
+  img.classList.remove('flou');
+}
+
 /* ---------- photos : réduites avant l'envoi ---------- */
 async function lireImage(file) {
   const url = URL.createObjectURL(file);
@@ -332,6 +354,8 @@ document.addEventListener('click', async e => {
       case 'raz': filtre = { lvl: 0, st: 'all', q: '' }; break;
       case 'open': openSheet(v); return;
       case 'close': d.close(); return;
+      case 'zoom': openZoom(v, el); return;
+      case 'zoom-close': $('#zoom').close(); return;
       case 'go-login': d.close(); window.scrollTo(0, 0); { const i = $('#l-ident') || $('#l-mail') || $('#l-code') || $('#l-pseudo') || $('#l-nmdp'); if (i) i.focus(); } return;
       case 'login-retour': login.etape = 'mail'; renderLogin(); return;
       case 'login-entrer': login.etape = 'entrer'; renderLogin(); return;
@@ -405,6 +429,7 @@ document.addEventListener('submit', async e => {
   } catch (x) { toast(x.message); if (!E) renderLogin(); }
 });
 $('#sheet').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+$('#zoom').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
 /* ---------- rendu ---------- */
 function onglets() { return Object.keys(VIEWS).filter(k => (!VIEWS[k].prive || E) && (!VIEWS[k].referent || estReferent())); }

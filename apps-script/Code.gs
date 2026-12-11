@@ -25,6 +25,7 @@ const ROLES = ['bénévole', 'référent·e', 'salarié·e'];
 const STATUT = { attente: 'en attente', valide: 'validé', preciser: 'à préciser', retire: 'retiré' };
 const DOSSIERS = { attente: 'En attente', reutilisables: 'Validées, réutilisables', preuves: 'Validées, preuve seulement' };
 const PREFIXE_IMAGE = 'data:image/jpeg;base64,';
+const POIDS_MAX_PHOTO = 3500000;   // octets ; au-delà, on montre l'aperçu
 const ACTION_REFERENT = 'referent';
 const DOMAINE_PAR_DEFAUT = 'concordia.fr';
 
@@ -241,9 +242,25 @@ const API = {
     const id = S(req.id);
     const h = lire('hautsfaits').find(function (x) { return S(x.id) === id; });
     if (!h) return { image: '' };
-    const libre = h.statut === STATUT.valide && estOui(h.reutilisable);
-    if (h.email !== b.email && !estReferent(b) && !libre) throw refus("Cette photo n'est pas partagée.");
+    exigerDroitPhoto(h, b);
     return { image: indexVignettes()[id] || '' };
+  },
+
+  // La photo telle qu'elle est rangée dans Drive, pour l'affichage en grand. Mêmes droits que la vignette.
+  photo: function (req) {
+    const b = utilisateur(req);
+    const id = S(req.id);
+    const h = lire('hautsfaits').find(function (x) { return S(x.id) === id; });
+    if (!h || !h.photo) return { image: '' };
+    exigerDroitPhoto(h, b);
+    try {
+      const f = DriveApp.getFileById(idFichier(h.photo));
+      if (f.getSize() > POIDS_MAX_PHOTO) throw new Error('fichier trop lourd');
+      return { image: PREFIXE_IMAGE + Utilities.base64Encode(f.getBlob().getBytes()) };
+    } catch (x) {
+      console.warn('Photo illisible dans Drive : ' + x);
+      return { image: indexVignettes()[id] || '', reduite: true };
+    }
   },
 
   file: function (req) {
@@ -440,6 +457,10 @@ function mdpCorrect(mdp, stocke) {
   return diff === 0;
 }
 
+function exigerDroitPhoto(h, b) {
+  const libre = h.statut === STATUT.valide && estOui(h.reutilisable);
+  if (h.email !== b.email && !estReferent(b) && !libre) throw refus("Cette photo n'est pas partagée.");
+}
 function exigerReferent(b) { if (!estReferent(b)) throw refus('Cette page est réservée aux référent·es.'); }
 function estSalarie(b) { return /^s/i.test(S(b.role)); }
 function aRoleReferent(b) { return /^[rs]/i.test(S(b.role)); }

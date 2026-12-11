@@ -39,6 +39,7 @@ function creer() {
     const id = mkId(); const f = { id, name, parent, kind: 'folder',
       getId: () => id, createFolder: n => Folder(n, f), getName: () => name,
       createFile(blob) { const fid = mkId(); const file = { id: fid, name: blob.name, bytes: blob.bytes.length, folder: f, trashed: false, kind: 'file',
+        getSize: () => file.bytes, getBlob: () => { if (file.trashed) throw new Error('Fichier à la corbeille'); return { getBytes: () => blob.bytes.map(x => x > 127 ? x - 256 : x) }; },
         getId: () => fid, getUrl: () => `https://drive.google.com/file/d/${fid}/view?usp=drivesdk`,
         moveTo(dst) { file.folder = dst; return file; }, setTrashed(t) { file.trashed = t; return file; } };
         files[fid] = file; return file; } };
@@ -57,6 +58,7 @@ function creer() {
       computeDigest: (_a, t) => Array.from(crypto.createHash('sha256').update(t, 'utf8').digest()).map(b => b > 127 ? b - 256 : b),
       DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
       base64Decode: s => Array.from(Buffer.from(s, 'base64')),
+      base64Encode: a => Buffer.from(a.map(x => (x + 256) % 256)).toString('base64'),
       newBlob: (bytes, type, name) => ({ bytes, type, name, getBytes: () => Array.from(Buffer.from(bytes, 'utf8')).map(b => b > 127 ? b - 256 : b) }),
       computeHmacSha256Signature: (v, k) => { if (!Array.isArray(v) || !Array.isArray(k)) throw new Error('octets attendus');
         return Array.from(crypto.createHmac('sha256', Buffer.from(k.map(b => (b + 256) % 256))).update(Buffer.from(v.map(b => (b + 256) % 256))).digest()).map(b => b > 127 ? b - 256 : b); },

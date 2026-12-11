@@ -12,6 +12,14 @@ const PORT = 8137, URL0 = `http://localhost:${PORT}/`, out = process.argv[2];
       await p.click('[data-act="login-creer"]'); await p.fill('#l-mail', email); await p.click('#f-mail button[type=submit]'); await p.waitForSelector('#l-code');
       await p.fill('#l-code', await mail(p)); await p.click('#f-code button[type=submit]'); await p.waitForSelector('#l-pseudo');
       await p.fill('#l-pseudo', pseudo); await p.selectOption('#l-antenne', antenne); await p.fill('#l-nmdp', 'marelle-2026!'); await p.click('#f-nouveau button[type=submit]'); await p.waitForSelector('.progress'); };
+    // ouvre la photo en grand, attend l'original (plus large que la vignette), puis ferme
+    const agrandir = async (p, bouton, fermer, capture) => {
+      const petite = await p.locator(bouton + ' img').evaluate(e => e.naturalWidth);
+      await p.click(bouton); await p.waitForSelector('#zoom[open] img:not(.flou)');
+      await p.waitForFunction(n => document.querySelector('#zoom img').naturalWidth > n, petite);
+      assert.strictEqual(await p.locator('#zoom-etat').innerText(), '');
+      if (capture) { await p.waitForTimeout(400); await shot(p, capture); }
+      await fermer(); await p.waitForSelector('#zoom:not([open])', { state: 'attached' }); };
     const shot = async (p, n) => { if (out) await p.screenshot({ path: path.join(out, n + '.png') }); };
 
     // 1. Sacha s'inscrit sur téléphone et déclare un haut fait avec photo
@@ -30,12 +38,15 @@ const PORT = 8137, URL0 = `http://localhost:${PORT}/`, out = process.argv[2];
     assert.strictEqual(await i.locator('#tabs a', { hasText: 'Validation' }).count(), 0, 'onglet Validation caché aux bénévoles');
     await i.request.get(URL0 + '__role?email=ines@example.org&role=' + encodeURIComponent('référent·e'));
     await i.reload(); await i.click('#tabs a:has-text("Validation")'); await i.waitForSelector('.sub img');
+    await agrandir(i, '.sub button.ph', () => i.keyboard.press('Escape'), '3b-photo-en-grand-ordinateur');
     await shot(i, '3-validation'); await i.click('[data-act="approve"]'); await i.waitForSelector('text=Aucune demande en attente');
 
     // 3. Sacha retrouve son tampon, ses points, épingle un favori
     await s.reload(); await s.waitForSelector('.stamp:not(.wait)');
     assert.strictEqual(await s.locator('.progress .big').innerText().then(t => t.replace(/\s+/g, ' ').trim()), '2 points');
-    await s.click('[data-act="open"][data-v="crepes"]'); await s.waitForSelector('#sheet .ph img'); await s.click('#sheet [data-act="fav"]');
+    await s.click('[data-act="open"][data-v="crepes"]'); await s.waitForSelector('#sheet .ph img'); 
+    await agrandir(s, '#sheet button.ph', () => s.click('#zoom .x'), '3c-photo-en-grand-telephone'); assert(await s.locator('#sheet[open]').count() === 1, 'la fiche reste ouverte');
+    await s.click('#sheet [data-act="fav"]');
     await s.click('#sheet [data-act="close"]'); await s.click('#tabs a:has-text("Profil")'); await s.waitForSelector('.fav:not(.empty)'); await shot(s, '4-profil');
 
     // 3 bis. Filtres des défis : recherche sans accents, listes Niveau et Statut, remise à zéro
@@ -55,7 +66,7 @@ const PORT = 8137, URL0 = `http://localhost:${PORT}/`, out = process.argv[2];
     await i.click('#tabs a:has-text("Défis")'); await i.selectOption('#f-lvl', '2'); await shot(i, '4b-filtres-ordinateur'); await i.selectOption('#f-lvl', '0');
 
     // 4. Vue collective
-    await i.click('#tabs a:has-text("Collectif")'); await i.waitForSelector('.photos img'); await shot(i, '5-collectif');
+    await i.click('#tabs a:has-text("Collectif")'); await i.waitForSelector('.photos img'); await agrandir(i, '.photos button.ph', () => i.click('#zoom img')); await shot(i, '5-collectif');
     assert.strictEqual(await i.locator('.tile .v').first().innerText(), '2');
     assert(await i.locator('.person h3', { hasText: 'Sacha' }).count() === 1);
     // 5. Déconnexion, mauvais mot de passe, puis reconnexion par pseudo + mot de passe
