@@ -516,7 +516,8 @@ function laConfig() {
     }),
     // Bingo de saison : la grille en cours, sinon la prochaine.
     grille: lire('grilles').map(function (g) {
-      return { nom: tr(g, 'nom') || 'Bingo', debut: dateDe(g.debut), fin: dateDe(g.fin), cases: CASES.map(function (c) { return S(g[c]); }) };
+      const debut = dateDe(g.debut);
+      return { nom: tr(g, 'nom') || 'Bingo', debut: debut, fin: dateDe(g.fin), aVenir: !!debut && debut > jourJ, cases: CASES.map(function (c) { return S(g[c]); }) };
     }).filter(function (g) { return g.cases.every(Boolean) && (!g.fin || g.fin >= jourJ); })
       .sort(function (x, y) { return x.debut.localeCompare(y.debut); })[0] || null,
     inscription: S(r.inscription) || 'ouverte'
@@ -1144,7 +1145,7 @@ const SEMIS = {
   ],
   // Bingo de saison : neuf défis du catalogue, une ligne par saison.
   grilles: [
-    ['Bingo de la saison des chantiers', '2027-06-01', '2027-09-30',
+    ['Bingo de la saison des chantiers', '2027-05-01', '2027-09-30',
       'arrivee', 'visiteprojet', 'coupdemain', 'gateau', 'animer', 'valoriser', 'visiteville', 'workshop', 'inspirer',
       'Workcamp season bingo']
   ],

@@ -384,8 +384,9 @@ const VIEWS = {
     let html = `<div class="section"><h2>${t('Jeux')}</h2><p class="lead">${t("Deux façons de jouer ensemble : le bingo pendant la saison des chantiers, et la carte des chantiers à deviner avant qu'elle commence.")}</p></div>`;
     if (C.grille) {
       const g = C.grille, b = bingo(), dansLigne = new Set([].concat(...b.lignes));
-      html += `<section class="section bingo"><h3>${esc(g.nom)}</h3>
-        <p class="small muted">${g.debut && g.fin ? t('Du {0} au {1}.', fmtLong(g.debut), fmtLong(g.fin)) + ' ' : ''}${t('Une ligne, une colonne ou une diagonale validée : bingo ! Les neuf cases : carton plein.')}</p>
+      html += `<section class="section bingo"><h3>${esc(g.nom)}${g.aVenir ? ` <span class="pill">${t('À venir')}</span>` : ''}</h3>
+        ${g.aVenir ? `<p class="tip">${t('Le bingo se débloque du {0} au {1}. En attendant, voici la grille.', jourMois(g.debut), fmtLong(g.fin))}</p>` : ''}
+        <p class="small muted">${g.debut && g.fin && !g.aVenir ? t('Du {0} au {1}.', fmtLong(g.debut), fmtLong(g.fin)) + ' ' : ''}${t('Une ligne, une colonne ou une diagonale validée : bingo ! Les neuf cases : carton plein.')}</p>
         <div class="grille">${g.cases.map((id, i) => { const a = A[id], st = statusOf(id);
           return a ? `<button type="button" class="case l${a.niveau} ${st === 'ok' ? 'ok' : st === 'pending' ? 'pend' : ''}${dansLigne.has(i) ? ' ligne' : ''}" data-act="open" data-v="${esc(id)}"><span class="t">${esc(a.titre)}</span><span class="s">${motEtat(st)}</span></button>` : '<span class="case"></span>'; }).join('')}</div>
         <p role="status"><strong>${b.faits === 9 ? t('Carton plein !') : b.lignes.length ? t('Bingo ! {0}', pl(b.lignes.length, 'ligne complète', 'lignes complètes')) : t('{0} sur 9', pl(b.faits, 'case validée', 'cases validées'))}</strong></p></section>`;
@@ -394,7 +395,8 @@ const VIEWS = {
       const num = {}; C.chantiers.forEach((c, i) => { num[c.id] = i + 1; });
       const trouves = C.chantiers.filter(c => E.trouves[c.id]).length;
       const antennes = [...new Set(C.chantiers.map(c => c.antenne))];
-      html += `<section class="section chantiers"><h3>${t('Devine les chantiers')}</h3>
+      html += `<section class="section chantiers"><h3>${t('Devine les chantiers')} <span class="pill">${t('En test')}</span></h3>
+        <p class="tip">${t("Ce jeu est en test : la liste des chantiers est un essai, et tes retours sont les bienvenus.")}</p>
         <p class="small muted">${t("Chaque numéro de la carte est un chantier, placé à peu près. Retrouve son nom ou sa commune : la première lettre et l'indice sont là pour t'aider.")} <strong class="num">${t('{0} sur {1}', pl(trouves, 'chantier trouvé', 'chantiers trouvés'), C.chantiers.length)}</strong></p>
         <div class="jeu-carte">${carte(C.chantiers.map(c => ({ lat: c.lat, lon: c.lon, n: num[c.id], cls: E.trouves[c.id] ? 'ok' : '', titre: E.trouves[c.id] ? E.trouves[c.id].nom : c.masque, v: c.id })), t('Carte de France des chantiers à deviner'), 'viser')}
         <div>${antennes.map(nom => { const liste = C.chantiers.filter(c => c.antenne === nom), n = liste.filter(c => E.trouves[c.id]).length;
