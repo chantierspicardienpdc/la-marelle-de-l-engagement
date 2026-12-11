@@ -1,5 +1,5 @@
 const assert = require('assert'); const { creer } = require('./faux-google');
-const g = creer(); const A = g.appel; let n = 0;
+const g = creer(); const A = (fn, req) => g.appel(fn, fn === 'declarer' && req.action === 'gateau' && !('lieu' in req) ? Object.assign({ lieu: 'Bretagne' }, req) : req); let n = 0;   // « gateau » se rejoue par antenne : il lui faut un lieu
 const ok = (nom, f) => { f(); n++; console.log('  ok  ' + nom); };
 const IMG = 'data:image/jpeg;base64,' + Buffer.from('fausse image').toString('base64');
 const MDP = 'marelle-2026!';

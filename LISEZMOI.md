@@ -44,6 +44,8 @@ Dans le dépôt : **Settings > Pages > Deploy from a branch**, branche `main`, d
   deux dates. Pour le rejouer la saison suivante, ajouter une nouvelle ligne avec un nouvel identifiant.
 - **Actions > binome** : vide, `oui` (le défi se fait à deux) ou `autre antenne` (à deux, avec quelqu'un d'une autre
   antenne). Le binôme confirme d'un clic dans son carnet.
+- **Actions > rejouable** : vide, ou `antenne` (le défi se refait une fois dans chaque antenne ; chaque validation
+  rapporte ses points et coche une étape du tour de France). Une seule demande en cours à la fois.
 - **Parcours > regle** : vide en général. `tous` pour un parcours de saison dont il faut valider chaque défi
   (« D'une fête à l'autre »).
 - **Récompenses** : les paliers du mur collectif. `seuil` (points) et `recompense` (le texte affiché). Le dernier
