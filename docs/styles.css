@@ -80,7 +80,12 @@ a.btn{display:inline-block;text-decoration:none}
 .login .check input{accent-color:var(--lime)}
 .login :focus-visible{outline-color:var(--lime)}
 .field{display:flex;flex-direction:column;gap:6px}
-.field label{font-weight:800;font-size:.95rem}
+.field label,.field .lab{font-weight:800;font-size:.95rem}
+.photo-choix{margin-top:0}
+#f-prev{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-end}
+#f-prev .ph{flex:0 1 220px}
+/* l'appareil photo ne s'ouvre directement que sur téléphone ou tablette */
+@media (hover:hover) and (pointer:fine){.btn.cam{display:none}}
 .field input[type=email],.field input[type=search],.field input[type=text],.field input[type=password],.field select,.field textarea,.field input[type=file]{border:2px solid var(--trait);border-radius:8px;background:var(--blanc);color:var(--encre);padding:10px 12px;width:100%}
 .login .field input,.login .field select{border-color:var(--blanc)}
 .code{font:800 1.5rem var(--mono);letter-spacing:.3em;text-align:center}

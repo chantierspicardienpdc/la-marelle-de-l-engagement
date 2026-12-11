@@ -306,7 +306,10 @@ function openSheet(id) {
   } else {
     body = `${st === 'refused' ? `<p class="tip"><strong>Message de la personne référente :</strong> ${esc(m.message)}</p>` : ''}
       <form id="f" class="section" style="gap:14px">
-        <div class="field"><label for="f-photo">Une photo, si possible</label><input type="file" id="f-photo" accept="image/*"><div id="f-prev"></div></div>
+        <div class="field"><span class="lab" id="f-photo-lab">Une photo, si possible</span>
+          <div class="acts photo-choix" role="group" aria-labelledby="f-photo-lab"><button type="button" class="btn cam" data-act="photo-cam">Prendre une photo</button><button type="button" class="btn" data-act="photo-fichier">Choisir une image</button></div>
+          <input type="file" id="f-cam" accept="image/*" capture="environment" hidden><input type="file" id="f-photo" accept="image/*" hidden>
+          <div id="f-prev"></div></div>
         <div class="field"><label for="f-note">Raconte en une phrase</label><textarea id="f-note" rows="2" maxlength="300" placeholder="Où, quand, avec qui ?">${st === 'refused' ? esc(m.note) : ''}</textarea></div>
         <label class="check" for="f-consent"><input type="checkbox" id="f-consent"><span>J'autorise Concordia à réutiliser cette photo (site, réseaux sociaux, rapport d'activité). <span class="muted">Sans cette case, elle sert seulement de preuve.</span></span></label>
         <p class="tip">Pense à demander l'accord des personnes visibles. Et si tu partages ton défi sur tes réseaux, tague Concordia.</p>
@@ -384,6 +387,9 @@ document.addEventListener('click', async e => {
       case 'raz': if (route() === 'parcours') filtreP = { av: 'all', q: '' }; else filtre = { lvl: 0, st: 'all', q: '' }; break;
       case 'open': openSheet(v); return;
       case 'close': d.close(); return;
+      case 'photo-cam': $('#f-cam').click(); return;
+      case 'photo-fichier': $('#f-photo').click(); return;
+      case 'photo-retirer': brouillon = null; $('#f-prev').innerHTML = ''; return;
       case 'zoom': openZoom(v, el); return;
       case 'zoom-close': $('#zoom').close(); return;
       case 'go-login': d.close(); window.scrollTo(0, 0); { const i = $('#l-ident') || $('#l-mail') || $('#l-code') || $('#l-pseudo') || $('#l-nmdp'); if (i) i.focus(); } return;
@@ -416,14 +422,15 @@ function filtrer(e) {
 document.addEventListener('input', filtrer);
 document.addEventListener('change', filtrer);
 document.addEventListener('change', async e => {
-  if (e.target.id !== 'f-photo') return;
+  if (e.target.id !== 'f-photo' && e.target.id !== 'f-cam') return;
   const f = e.target.files[0], box = $('#f-prev');
+  if (!f) return;                      // choix annulé : on garde la photo déjà prête
   brouillon = null; box.innerHTML = '';
-  if (!f) return;
   try {
     const img = await lireImage(f);
     brouillon = { photo: reduire(img, 1600, 0.8), vignette: petite(img) };
-    box.innerHTML = `<div class="ph" style="max-width:220px"><img src="${brouillon.vignette}" alt="Aperçu de ta photo"></div>`;
+    box.innerHTML = `<div class="ph" style="max-width:220px"><img src="${brouillon.vignette}" alt="Aperçu de ta photo"></div><button type="button" class="link small" data-act="photo-retirer">Retirer la photo</button>`;
+    e.target.value = '';               // permet de reprendre la même photo ensuite
   } catch (_) { e.target.value = ''; toast('Photo illisible sur cet appareil. Essaie un fichier JPEG ou PNG.'); }
 });
 

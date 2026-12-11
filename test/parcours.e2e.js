@@ -32,6 +32,19 @@ const PORT = 8137, URL0 = `http://localhost:${PORT}/`, out = process.argv[2];
     await shot(s, '2-declaration'); await s.click('#f-send'); await s.waitForSelector('.stamp.wait');
     assert.strictEqual(await s.locator('.progress .big').innerText().then(t => t.replace(/\s+/g, ' ').trim()), '0 point');
 
+    // 1 bis. Sur un appareil tactile, « Prendre une photo » ouvre l'appareil photo ; sur ordinateur, seul « Choisir une image » apparaît
+    assert.strictEqual(await s.locator('[data-act="open"][data-v="amis"]').count(), 1); await s.click('[data-act="open"][data-v="amis"]');
+    assert(!(await s.locator('#sheet .btn.cam').isVisible()), 'pas de bouton appareil photo à la souris'); assert(await s.locator('#sheet [data-act="photo-fichier"]').isVisible());
+    await s.setInputFiles('#f-cam', { name: 'direct.png', mimeType: 'image/png', buffer: photo }); await s.waitForSelector('#f-prev img');
+    await s.click('[data-act="photo-retirer"]'); assert.strictEqual(await s.locator('#f-prev img').count(), 0); await s.click('#sheet [data-act="close"]');
+    const ct = await b.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true }); const t = await ct.newPage();
+    await t.goto(URL0); await t.waitForSelector('#f-entrer'); await t.fill('#l-ident', 'sacha'); await t.fill('#l-mdp', 'marelle-2026!'); await t.click('#f-entrer button[type=submit]'); await t.waitForSelector('.progress');
+    await t.tap('[data-act="open"][data-v="amis"]'); await t.waitForSelector('#sheet .btn.cam', { state: 'visible' });
+    assert.strictEqual(await t.locator('#f-cam').getAttribute('capture'), 'environment');
+    const [choix] = await Promise.all([t.waitForEvent('filechooser'), t.tap('#sheet .btn.cam')]); assert(choix.element());
+    await choix.setFiles({ name: 'direct.png', mimeType: 'image/png', buffer: photo }); await t.waitForSelector('#f-prev img');
+    if (out) await t.screenshot({ path: path.join(out, '2b-prendre-photo.png') }); await ct.close();
+
     // 2. Inès, référente, valide sur ordinateur
     const i = await ouvrir({ width: 1100, height: 900 });
     await inscrire(i, 'ines@example.org', 'Inès', 'Bretagne');
