@@ -66,6 +66,8 @@ main{padding-top:26px;display:flex;flex-direction:column;gap:30px}
 .btn:hover{filter:brightness(1.08)}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+a.btn{display:inline-block;text-decoration:none}
+.ressource{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0}
 
 /* connexion : un aplat violet, boutons blancs */
 .login{background:var(--violet);color:var(--blanc);padding:24px 22px;margin-top:18px;display:flex;flex-direction:column;gap:12px;max-width:600px}
@@ -153,6 +155,9 @@ button.row:hover{background:var(--gris-clair)}
 .steps button{background:none;border:0;padding:2px 0;text-align:left;line-height:1.3;font-weight:700}
 .steps button:hover{text-decoration:underline}
 .steps .s{font-size:.82rem;color:var(--gris);display:block}
+.steps .d{display:block}
+.steps .d+.d{margin-top:8px}
+.steps .choix{display:block;font-size:.72rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--gris);margin:3px 0 4px}
 
 /* profil */
 .who{display:flex;gap:16px;align-items:center;flex-wrap:wrap}

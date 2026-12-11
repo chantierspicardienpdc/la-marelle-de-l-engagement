@@ -52,16 +52,35 @@ const PORT = 8137, URL0 = `http://localhost:${PORT}/`, out = process.argv[2];
     // 3 bis. Filtres des défis : recherche sans accents, listes Niveau et Statut, remise à zéro
     await s.click('#tabs a:has-text("Défis")'); await s.waitForSelector('#f-q');
     const lignes = () => s.locator('#defis-liste .row').count();
-    assert.strictEqual(await lignes(), 55); assert.strictEqual(await s.locator('.bilan').count(), 0);
-    await s.fill('#f-q', 'rmc'); assert.strictEqual(await lignes(), 1); assert(/1 défi sur 55/.test(await s.locator('.bilan').innerText()));
+    assert.strictEqual(await lignes(), 58); assert.strictEqual(await s.locator('.bilan').count(), 0);
+    await s.fill('#f-q', 'reunion multi'); assert.strictEqual(await lignes(), 1); assert(/1 défi sur 58/.test(await s.locator('.bilan').innerText()));
     assert.strictEqual(await s.evaluate(() => document.activeElement.id), 'f-q', 'la recherche garde le curseur');
     await s.fill('#f-q', 'CREPES vente'); assert.strictEqual(await lignes(), 1); await shot(s, '4a-recherche');
     await s.selectOption('#f-st', 'todo'); assert.strictEqual(await lignes(), 0); assert(/Aucun défi/.test(await s.locator('.bilan').innerText()));
     await s.selectOption('#f-st', 'ok'); assert.strictEqual(await lignes(), 1);
     await s.fill('#f-q', ''); await s.selectOption('#f-st', 'all'); await s.selectOption('#f-lvl', '2');
-    assert.strictEqual(await lignes(), 22); assert.strictEqual(await s.locator('#defis-liste .level').count(), 1);
-    await s.click('[data-act="raz"]'); assert.strictEqual(await lignes(), 55);
+    assert.strictEqual(await lignes(), 23); assert.strictEqual(await s.locator('#defis-liste .level').count(), 1);
+    await s.click('[data-act="raz"]'); assert.strictEqual(await lignes(), 58);
     assert.strictEqual(await s.inputValue('#f-lvl'), '0'); assert.strictEqual(await s.inputValue('#f-q'), '');
+    // 3 ter. Lien d'un défi : adresse du Conseil d'administration, page du site dans un nouvel onglet
+    await s.click('[data-act="open"][data-v="ca1"]'); await s.waitForSelector('#sheet .ressource a[href="mailto:ca@concordia.fr"]');
+    assert(/ca@concordia\.fr/.test(await s.locator('#sheet .ressource').innerText())); await shot(s, '4c-lien-defi'); await s.click('#sheet [data-act="close"]');
+    await s.click('[data-act="open"][data-v="adherer"]'); assert.strictEqual(await s.locator('#sheet .ressource a').getAttribute('target'), '_blank'); await s.click('#sheet [data-act="close"]');
+    await s.click('[data-act="open"][data-v="amis"]'); assert.strictEqual(await s.locator('#sheet .ressource').count(), 0); await s.click('#sheet [data-act="close"]');
+    // 3 quater. Parcours : tous les défis rangés par niveau, recherche et avancement
+    await s.click('#tabs a:has-text("Parcours")'); await s.waitForSelector('#p-q');
+    const chemins = () => s.locator('#parcours-liste .path').count();
+    assert.strictEqual(await chemins(), 16); assert.strictEqual(await s.locator('#parcours-liste .steps [data-act="open"]').count(), 58);
+    const fonds = s.locator('.path', { hasText: 'Collecte de fonds' });
+    assert(/1 \/ 2 niveaux/.test(await fonds.locator('.state').innerText())); assert.strictEqual(await fonds.locator('.steps > li').count(), 2);
+    await s.fill('#p-q', 'crepes'); assert.strictEqual(await chemins(), 1); assert(/1 parcours sur 16/.test(await s.locator('.bilan').innerText()));
+    assert.strictEqual(await s.evaluate(() => document.activeElement.id), 'p-q');
+    await s.fill('#p-q', 'Textes fond'); assert.strictEqual(await chemins(), 1); assert.strictEqual(await s.locator('.path .steps [data-act="open"]').count(), 3);
+    await s.fill('#p-q', ''); await s.selectOption('#p-av', 'cours'); assert.strictEqual(await chemins(), 1); await shot(s, '4d-parcours-telephone');
+    await s.selectOption('#p-av', 'fini'); assert.strictEqual(await chemins(), 0); assert(/Aucun parcours/.test(await s.locator('.bilan').innerText()));
+    await s.selectOption('#p-av', 'neuf'); assert.strictEqual(await chemins(), 15);
+    await s.click('[data-act="raz"]'); assert.strictEqual(await chemins(), 16); assert.strictEqual(await s.inputValue('#p-av'), 'all');
+    await i.click('#tabs a:has-text("Parcours")'); await i.waitForSelector('.path'); await shot(i, '4e-parcours-ordinateur');
     await s.click('#tabs a:has-text("Profil")'); await s.waitForSelector('[data-act="logout"]');
     await i.click('#tabs a:has-text("Défis")'); await i.selectOption('#f-lvl', '2'); await shot(i, '4b-filtres-ordinateur'); await i.selectOption('#f-lvl', '0');
 

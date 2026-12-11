@@ -19,6 +19,7 @@ let jeton = garde.get('hf_jeton');
 let FILE = null, COLL = null;
 const VIG = {};          // vignettes déjà chargées
 let filtre = { lvl: 0, st: 'all', q: '' };
+let filtreP = { av: 'all', q: '' };   // parcours
 const sansAccent = x => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 let login = { etape: 'entrer', email: '', code: '', motif: 'creer' };
 let hit = null, occupe = 0, brouillon = null;
@@ -111,6 +112,33 @@ function optionsAntennes(sel) {
 }
 function connecter(j) { jeton = j.jeton; garde.set('hf_jeton', jeton); prendreEtat(j); login = { etape: 'entrer', email: '', code: '', motif: 'creer' }; toast(`Bienvenue, ${E.moi.pseudo} !`); render(); }
 
+// Un parcours regroupe ses défis par niveau ; le badge demande un défi validé dans chaque niveau présent.
+function avancement(p) {
+  const ids = p.etapes.filter(id => A[id]);
+  const niveaux = [1, 2, 3].map(l => ({ l: l, ids: ids.filter(id => A[id].niveau === l) })).filter(n => n.ids.length);
+  const faits = niveaux.filter(n => n.ids.some(id => statusOf(id) === 'ok')).length;
+  const fini = niveaux.length > 0 && faits === niveaux.length;
+  return { niveaux: niveaux, faits: faits, fini: fini, etat: fini ? 'fini' : ids.some(id => statusOf(id) !== 'todo') ? 'cours' : 'neuf' };
+}
+function listeParcours() {
+  const mots = sansAccent(filtreP.q).split(/\s+/).filter(Boolean);
+  const actif = filtreP.av !== 'all' || mots.length;
+  const vus = C.parcours.map(p => ({ p: p, av: avancement(p) })).filter(x => {
+    if (!x.av.niveaux.length || (filtreP.av !== 'all' && x.av.etat !== filtreP.av)) return false;
+    const texte = sansAccent(x.p.nom + ' ' + x.p.etapes.map(id => A[id] ? A[id].titre : '').join(' '));
+    return mots.every(m => texte.includes(m));
+  });
+  const bilan = !actif ? '' : `<p class="bilan" role="status">${vus.length ? `${pl(vus.length, 'parcours', 'parcours')} sur ${C.parcours.length}` : 'Aucun parcours ne correspond.'} <button type="button" class="link" data-act="raz">Tout réafficher</button></p>`;
+  return bilan + `<div class="paths">${vus.map(x => {
+    const av = x.av;
+    return `<article class="path${av.fini ? ' done' : ''}"><header><h3>${esc(x.p.nom)}</h3><span class="state num">${av.fini ? 'Badge obtenu' : E ? `${av.faits} / ${pl(av.niveaux.length, 'niveau', 'niveaux')}` : pl(x.p.etapes.filter(id => A[id]).length, 'défi')}</span></header>
+    <ol class="steps">${av.niveaux.map(n => {
+      const ok = n.ids.some(id => statusOf(id) === 'ok'), pend = !ok && n.ids.some(id => statusOf(id) === 'pending');
+      return `<li class="l${n.l} ${ok ? 'ok' : pend ? 'pend' : ''}"><span class="dot" aria-hidden="true">${n.l}</span><span>${n.ids.length > 1 ? `<span class="choix">${esc(C.niveaux[n.l])} · un défi au choix</span>` : ''}${n.ids.map(id => { const a = A[id], st = statusOf(id);
+        return `<span class="d"><button type="button" data-act="open" data-v="${esc(id)}">${esc(a.titre)}</button><span class="s">${pl(a.points, 'point')} · ${st === 'ok' ? 'validé' : st === 'pending' ? 'en attente' : st === 'refused' ? 'à compléter' : 'à faire'}</span></span>`; }).join('')}</span></li>`; }).join('')}</ol></article>`;
+  }).join('')}</div>`;
+}
+
 function listeDefis() {
   const mots = sansAccent(filtre.q).split(/\s+/).filter(Boolean);
   const actif = filtre.lvl || filtre.st !== 'all' || mots.length;
@@ -165,20 +193,20 @@ const VIEWS = {
   } },
 
   parcours: { label: 'Parcours', render() {
-    return `<div class="section"><h2>Parcours</h2><p class="lead">Certaines actions se suivent : on rencontre, on participe, puis on s'engage. Terminer toutes les étapes d'un parcours donne son badge.</p></div>
-    <div class="paths">${C.parcours.map(p => {
-      const etapes = p.etapes.filter(id => A[id]);
-      const n = etapes.filter(id => statusOf(id) === 'ok').length, fini = etapes.length > 0 && n === etapes.length;
-      return `<article class="path${fini ? ' done' : ''}"><header><h3>${esc(p.nom)}</h3><span class="state num">${fini ? 'Badge obtenu' : n + ' / ' + etapes.length}</span></header>
-      <ol class="steps">${etapes.map(id => { const a = A[id], st = statusOf(id);
-        return `<li class="l${a.niveau} ${st === 'ok' ? 'ok' : st === 'pending' ? 'pend' : ''}"><span class="dot" aria-hidden="true">${a.niveau}</span><span><button type="button" data-act="open" data-v="${esc(id)}">${esc(a.titre)}</button><span class="s">${pl(a.points, 'point')} · ${st === 'ok' ? 'validé' : st === 'pending' ? 'en attente' : 'à faire'}</span></span></li>`; }).join('')}</ol></article>`;
-    }).join('')}</div>`;
+    const avF = { all: 'Tous', neuf: 'Non commencés', cours: 'Commencés', fini: 'Terminés' };
+    if (!E) filtreP.av = 'all';
+    return `<div class="section"><h2>Parcours</h2><p class="lead">Chaque défi appartient à un parcours : on découvre, on participe, puis on s'engage. Valide au moins un défi par niveau pour obtenir le badge du parcours.</p></div>
+    <div class="filters" role="search" aria-label="Filtrer les parcours">
+      <div class="field f-q"><label for="p-q">Recherche</label><input type="search" id="p-q" value="${esc(filtreP.q)}" placeholder="Accueil, crêpes, statuts…" autocomplete="off" enterkeyhint="search"></div>
+      ${E ? `<div class="field"><label for="p-av">Avancement</label><select id="p-av">${Object.keys(avF).map(k => `<option value="${k}"${filtreP.av === k ? ' selected' : ''}>${avF[k]}</option>`).join('')}</select></div>` : ''}
+    </div>
+    <div id="parcours-liste">${listeParcours()}</div>`;
   } },
 
   profil: { label: 'Profil', prive: true, render() {
     const p = E.points, i = palier(p), moi = E.moi;
     const done = Object.keys(E.miens).filter(id => statusOf(id) === 'ok' && A[id]).sort((x, y) => E.miens[y].date.localeCompare(E.miens[x].date));
-    const badges = C.parcours.filter(x => { const e = x.etapes.filter(id => A[id]); return e.length && e.every(id => statusOf(id) === 'ok'); });
+    const badges = C.parcours.filter(x => avancement(x).fini);
     const favs = moi.favoris.filter(id => statusOf(id) === 'ok' && A[id]);
     const slots = [0, 1, 2].map(k => {
       const id = favs[k];
@@ -264,6 +292,8 @@ function openSheet(id) {
   const m = E && E.miens[id], st = statusOf(id), d = $('#sheet');
   brouillon = null;
   const head = `<div class="head"><div><div class="lvl">${esc(C.niveaux[a.niveau])} · ${pl(a.points, 'point')}</div><h3 id="sheet-title">${esc(a.titre)}</h3></div><button type="button" class="x" data-act="close" aria-label="Fermer">×</button></div>`;
+  const lien = /^(https:\/\/|mailto:)/i.test(a.lien || '') ? a.lien : '', courriel = /^mailto:/i.test(lien) ? lien.slice(7).split('?')[0] : '';
+  const aide = !lien ? '' : `<p class="ressource"><a class="btn" href="${esc(lien)}"${courriel ? '' : ' target="_blank" rel="noopener"'}>${esc(a.lienTexte || (courriel ? 'Écrire un message' : 'En savoir plus'))}<span aria-hidden="true">${courriel ? '' : ' ↗'}</span></a>${courriel ? `<span class="small muted">${esc(courriel)}</span>` : ''}</p>`;
   let body;
   if (!E) {
     body = `<p class="muted">Connecte-toi pour déclarer ce haut fait et gagner ${pl(a.points, 'point')}.</p><div class="acts"><button type="button" class="btn pri" data-act="go-login">Me connecter</button></div>`;
@@ -283,7 +313,7 @@ function openSheet(id) {
         <div class="acts"><button type="submit" class="btn pri" id="f-send">Envoyer pour validation</button><button type="button" class="btn" data-act="close">Annuler</button></div>
       </form>`;
   }
-  d.innerHTML = `<div class="sheet l${a.niveau}" data-id="${esc(id)}">${head}${body}</div>`;
+  d.innerHTML = `<div class="sheet l${a.niveau}" data-id="${esc(id)}">${head}${aide}${body}</div>`;
   if (!d.open) d.showModal();
 }
 function openAsk(hid) {
@@ -351,7 +381,7 @@ document.addEventListener('click', async e => {
   const v = el.dataset.v, d = $('#sheet');
   try {
     switch (el.dataset.act) {
-      case 'raz': filtre = { lvl: 0, st: 'all', q: '' }; break;
+      case 'raz': if (route() === 'parcours') filtreP = { av: 'all', q: '' }; else filtre = { lvl: 0, st: 'all', q: '' }; break;
       case 'open': openSheet(v); return;
       case 'close': d.close(); return;
       case 'zoom': openZoom(v, el); return;
@@ -376,8 +406,12 @@ function filtrer(e) {
   if (t.id === 'f-q') filtre.q = t.value.slice(0, 60);
   else if (t.id === 'f-lvl') filtre.lvl = +t.value;
   else if (t.id === 'f-st') filtre.st = t.value;
+  else if (t.id === 'p-q') filtreP.q = t.value.slice(0, 60);
+  else if (t.id === 'p-av') filtreP.av = t.value;
   else return;
-  const l = $('#defis-liste'); if (l) l.innerHTML = listeDefis();
+  const l = $('#defis-liste'), p = $('#parcours-liste');
+  if (l) l.innerHTML = listeDefis();
+  if (p) p.innerHTML = listeParcours();
 }
 document.addEventListener('input', filtrer);
 document.addEventListener('change', filtrer);
