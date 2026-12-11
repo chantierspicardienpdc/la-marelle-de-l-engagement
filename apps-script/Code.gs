@@ -451,9 +451,12 @@ const API = {
         delegations: Object.keys(parDelegation).map(function (d) {
           return {
             nom: d, points: parDelegation[d],
-            antennes: cfg.antennes.filter(function (a) { return a.delegation === d; })
-              .map(function (a) { return { nom: a.antenne, points: parAntenne[a.antenne], soutien: soutien[a.antenne] || 0 }; })
+            antennes: cfg.antennes.filter(function (a) { return a.delegation === d; }).map(function (a) { return a.antenne; })
           };
+        }),
+        // Part du mur de chaque antenne : ses points de la saison, et ceux apportés par les coups de main des autres.
+        antennes: cfg.antennes.map(function (a) {
+          return { nom: a.antenne, delegation: a.delegation, points: parAntenne[a.antenne], soutien: soutien[a.antenne] || 0 };
         }),
         galerie: galerie, photoDuMois: { courant: enLaureate(ceMois), precedent: enLaureate(avant) },
         fil: fil, benevoles: visibles

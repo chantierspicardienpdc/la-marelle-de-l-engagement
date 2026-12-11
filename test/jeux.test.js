@@ -99,8 +99,9 @@ ok('défis entre antennes : binôme obligatoire, avec quelqu\'un d\'une autre an
   assert(A('declarer', { jeton: sacha, action: 'rencontreantenne', avec: 'Noa' }).ok);
 });
 ok('mur : compteur de la saison, coup de main à une autre antenne, points personnels conservés', () => {
-  const parAntenne = () => { const o = {}; A('collectif', { jeton: lea }).collectif.delegations.forEach(d => d.antennes.forEach(a => { o[a.nom] = a; })); return o; };
-  let a = parAntenne(); assert.deepStrictEqual(a['Bretagne'], { nom: 'Bretagne', points: 0, soutien: 1 });   // gâteau en binôme avec Inès
+  const parAntenne = () => { const o = {}, c = A('collectif', { jeton: lea }).collectif; c.antennes.forEach(a => { o[a.nom] = a; });
+    assert(c.delegations.every(d => d.antennes.every(a => typeof a === 'string')), 'le site déjà en ligne lit encore cette liste'); return o; };
+  let a = parAntenne(); assert.deepStrictEqual(a['Bretagne'], { nom: 'Bretagne', delegation: 'Nord-Ouest', points: 0, soutien: 1 });   // gâteau en binôme avec Inès
   assert.strictEqual(a['Île-de-France'].points, 2); assert.strictEqual(a['PACA'].points, 1);
   valide(sacha, 'coupdemain', { lieu: 'Auvergne' }); valide(sacha, 'noms', { lieu: 'Atlantide' });
   a = parAntenne(); assert.strictEqual(a['Auvergne'].soutien, 1); assert.strictEqual(a['Auvergne'].points, 0);

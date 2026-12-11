@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,400;0,700;0,800;0,900;1,400&display=swap" rel="stylesheet">
 <link rel="icon" href="logo-concordia.png">
-<link rel="stylesheet" href="styles.css?v=8">
+<link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 <div id="busy" aria-hidden="true"></div>
@@ -17,10 +17,10 @@
 <div class="wrap">
   <header class="top">
     <div class="brand">
-      <a class="logo" href="https://www.concordia.fr/"><img src="logo-concordia.png" alt="Concordia, retour au site de l'association" width="480" height="180"></a>
-      <div><h1>La marelle de l'engagement</h1><span>Le carnet des bénévoles</span></div>
+      <a class="logo" href="https://www.concordia.fr/"><img id="logo-img" src="logo-concordia.png" alt="Concordia, retour au site de l'association" width="480" height="180"></a>
+      <div><h1>La marelle de l'engagement</h1><span id="sous-titre">Le carnet des bénévoles</span></div>
     </div>
-    <div id="me"></div>
+    <div class="top-right"><div id="me"></div><div id="lang"></div></div>
   </header>
 </div>
 
@@ -30,9 +30,9 @@
   <div id="login"></div>
   <main id="view"><p class="muted">Chargement…</p></main>
   <footer class="legal">
-    <p>Un projet de l'association <a href="https://www.concordia.fr/">Concordia</a>.</p>
-    <details><summary>Tes données</summary>
-      <p>Ton adresse e-mail sert uniquement à créer ton carnet et à retrouver ton mot de passe. Ton mot de passe n'est jamais enregistré en clair. Ton pseudo, ton antenne, tes points et tes favoris sont visibles des autres bénévoles seulement si tu l'acceptes dans ton profil. Tes photos servent de preuve aux référent·es ; Concordia ne les réutilise que si tu coches la case à l'envoi. Pour faire supprimer ton compte ou une photo, écris à ton antenne.</p>
+    <p><a id="pied" href="https://www.concordia.fr/">Un projet de l'association Concordia.</a></p>
+    <details><summary id="donnees-titre">Tes données</summary>
+      <p id="donnees-texte">Ton adresse e-mail sert uniquement à créer ton carnet et à retrouver ton mot de passe. Ton mot de passe n'est jamais enregistré en clair. Ton pseudo, ton antenne, tes points et tes favoris sont visibles des autres bénévoles seulement si tu l'acceptes dans ton profil. Tes photos servent de preuve aux référent·es ; Concordia ne les réutilise que si tu coches la case à l'envoi. Pour faire supprimer ton compte ou une photo, écris à ton antenne.</p>
     </details>
   </footer>
 </div>
@@ -41,6 +41,7 @@
 <dialog id="zoom" aria-label="Photo en grand"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="config.js"></script>
-<script src="app.js?v=8"></script>
+<script src="en.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

@@ -277,3 +277,75 @@ body.busy button[type=submit],body.busy .btn{opacity:.6;pointer-events:none}
 
 footer.legal{margin:40px 0 0;padding-top:16px;border-top:1px solid var(--trait);font-size:.88rem;color:var(--gris);max-width:72ch;display:flex;flex-direction:column;gap:8px}
 footer.legal summary{cursor:pointer;font-weight:800;color:var(--violet)}
+
+/* langue : un drapeau en haut à droite */
+.top-right{display:flex;gap:10px;align-items:center;margin-left:auto}
+.lang{display:block;background:none;border:2px solid var(--trait);border-radius:6px;padding:3px;line-height:0}
+.lang svg{display:block;border-radius:2px}
+.lang:hover{border-color:var(--violet)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* binôme */
+.invits{display:flex;flex-direction:column;gap:10px}
+.invit{border:3px solid var(--turquoise);padding:14px 18px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between}
+.invit p{flex:1 1 260px}
+.invit .acts{margin:0}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:520px){.duo{grid-template-columns:1fr}}
+.row.ferme .t{color:var(--gris)}
+
+/* le mur de la saison et ses paliers */
+.mur{width:100%;max-width:760px;height:auto;display:block;margin:6px 0}
+.mur .ciel{fill:var(--turquoise)}
+.mur .mot{font:900 150px var(--display);fill:var(--blanc);text-anchor:middle}
+.mur rect:not(.ciel){stroke:#2c1657;stroke-width:1.5}
+.mur .b0{fill:var(--violet)} .mur .b1{fill:#5a3596} .mur .b2{fill:#3c1f70}
+.etapes{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;max-width:760px}
+.etapes li{display:grid;grid-template-columns:62px 1fr auto;gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--trait)}
+.etapes b{font:900 1.2rem var(--display);color:var(--gris)}
+.etapes li.ok b,.etapes li.ok span:last-child{color:var(--vert-texte);font-weight:900}
+@media (max-width:520px){.etapes li{grid-template-columns:50px 1fr}.etapes li span:last-child{grid-column:2}}
+.appel{border-left-color:var(--lime);color:var(--encre);font-size:1rem;max-width:72ch}
+
+/* photo du mois et bravos */
+.vedettes{display:flex;flex-wrap:wrap;gap:18px}
+.vedette{margin:0;flex:1 1 240px;max-width:400px;display:flex;flex-direction:column;gap:8px}
+.vedette figcaption{display:flex;flex-direction:column;gap:2px;align-items:flex-start}
+.vedette .q-nom{background:var(--violet);color:var(--blanc);font:900 .9rem var(--display);padding:3px 14px;border-radius:999px;margin-bottom:4px}
+.bravo{display:inline-block;margin-top:6px;background:var(--blanc);color:var(--violet);border:2px solid var(--violet);border-radius:999px;padding:3px 12px;font-weight:800;font-size:.84rem}
+.bravo.on{background:var(--violet);color:var(--blanc)}
+.bravo.mine{border:0;padding:0;color:var(--gris);background:none}
+
+/* jeux : bingo de saison */
+.grille{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-width:540px}
+.case{aspect-ratio:1;border:3px solid var(--lv,var(--trait));background:var(--blanc);padding:8px;display:flex;flex-direction:column;justify-content:space-between;gap:4px;text-align:left;font-size:.8rem;line-height:1.2;overflow:hidden;min-width:0}
+.case .t{font-weight:800;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.case .s{font-size:.72rem;color:var(--gris)}
+.case.ok{background:var(--lv);color:var(--lv-ink)} .case.ok .s{color:inherit}
+.case.pend{border-style:dashed}
+.case.ligne{outline:3px solid var(--vert);outline-offset:-7px}
+@media (max-width:420px){.case{font-size:.7rem;padding:6px}.case .t{-webkit-line-clamp:4}}
+
+/* jeux : la carte des chantiers, et le tour de France des antennes */
+.carte{width:100%;max-width:420px;height:auto;display:block}
+.carte .terre{fill:var(--gris-clair);stroke:var(--violet);stroke-width:2;stroke-linejoin:round}
+.carte .pt circle{fill:var(--blanc);stroke:var(--violet);stroke-width:2.5}
+.carte .pt text{font:900 12px var(--display);fill:var(--violet);text-anchor:middle;pointer-events:none}
+.carte .pt.ok circle{fill:var(--lime)}
+.carte .pt[data-act]{cursor:pointer}
+.jeu-carte{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:820px){.jeu-carte{grid-template-columns:minmax(0,420px) minmax(0,1fr);align-items:start}}
+.jeu-carte h4{margin:0 0 4px;font:800 1.05rem var(--display);color:var(--violet)}
+.devinettes{list-style:none;margin:0 0 18px;padding:0;display:flex;flex-direction:column}
+.devinettes li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;padding:12px 0;border-bottom:1px solid var(--trait)}
+.devinettes .dot{border-radius:50%;border-color:var(--violet)}
+.devinettes li.ok .dot{background:var(--lime)}
+.devinettes .nom{font:800 1.1rem var(--mono);letter-spacing:.06em;overflow-wrap:anywhere}
+.devinettes li.ok .nom{font:900 1.15rem var(--display);letter-spacing:0;color:var(--violet)}
+.devine{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.devine input{flex:1 1 180px;min-width:0;border:2px solid var(--trait);border-radius:8px;padding:9px 12px;background:var(--blanc)}
+.tour{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:720px){.tour{grid-template-columns:minmax(0,340px) minmax(0,1fr);align-items:center}}
+.escales{margin:0;padding-left:1.8em;columns:2;column-gap:28px;font-size:.95rem}
+.escales li{color:var(--gris);break-inside:avoid;padding:2px 0}
+.escales li.ok{color:var(--violet);font-weight:900}
