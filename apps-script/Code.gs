@@ -6,21 +6,30 @@
 
 const FUSEAU = 'Europe/Paris';
 const NOMS = {
-  actions: 'Actions', parcours: 'Parcours', paliers: 'Paliers', antennes: 'Antennes', reglages: 'Réglages',
-  benevoles: 'Bénévoles', hautsfaits: 'Hauts faits', vignettes: 'Vignettes', sessions: 'Sessions'
+  actions: 'Actions', parcours: 'Parcours', quetes: 'Quêtes', paliers: 'Paliers', recompenses: 'Récompenses',
+  antennes: 'Antennes', chantiers: 'Chantiers', reglages: 'Réglages',
+  benevoles: 'Bénévoles', hautsfaits: 'Hauts faits', bravos: 'Bravos', grilles: 'Bingo', trouvailles: 'Chantiers trouvés',
+  vignettes: 'Vignettes', sessions: 'Sessions'
 };
 // Un parcours réunit jusqu'à 8 défis ; le site les regroupe par niveau.
 const ETAPES_MAX = 8;
 const ETAPES = [1, 2, 3, 4, 5, 6, 7, 8].map(function (n) { return 'etape' + n; });
+const CASES = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (n) { return 'case' + n; });   // la grille de bingo : 3 × 3
 const COLONNES = {
-  actions: ['id', 'niveau', 'points', 'titre', 'actif', 'lien', 'texte_lien'],
-  parcours: ['nom'].concat(ETAPES),
-  paliers: ['seuil', 'nom'],
-  antennes: ['antenne', 'delegation'],
+  actions: ['id', 'niveau', 'points', 'titre', 'actif', 'lien', 'texte_lien', 'debut', 'fin', 'binome', 'titre_en', 'texte_lien_en'],
+  parcours: ['nom'].concat(ETAPES, ['regle', 'nom_en']),
+  quetes: ['nom', 'action', 'debut', 'fin', 'bonus', 'nom_en'],
+  paliers: ['seuil', 'nom', 'nom_en'],
+  recompenses: ['seuil', 'recompense', 'recompense_en'],
+  antennes: ['antenne', 'delegation', 'lat', 'lon'],
+  chantiers: ['id', 'antenne', 'nom', 'lieu', 'lat', 'lon', 'indice', 'autres_reponses', 'indice_en'],
   reglages: ['cle', 'valeur'],
-  benevoles: ['email', 'pseudo', 'antenne', 'role', 'visible', 'favoris', 'inscrit_le', 'mot_de_passe'],
+  benevoles: ['email', 'pseudo', 'antenne', 'role', 'visible', 'favoris', 'inscrit_le', 'mot_de_passe', 'parrain'],
   hautsfaits: ['id', 'date', 'email', 'pseudo', 'antenne', 'action', 'titre', 'points', 'statut', 'note', 'photo',
-    'reutilisable', 'decide_par', 'decide_le', 'message'],
+    'reutilisable', 'decide_par', 'decide_le', 'message', 'quete', 'lieu', 'avec', 'avec_statut'],
+  bravos: ['photo', 'email', 'date'],
+  grilles: ['nom', 'debut', 'fin'].concat(CASES, ['nom_en']),
+  trouvailles: ['email', 'chantier', 'date'],
   vignettes: ['id', 'image'],
   sessions: ['jeton', 'email', 'expire']
 };
@@ -30,19 +39,26 @@ const DOSSIERS = { attente: 'En attente', reutilisables: 'Validées, réutilisab
 const PREFIXE_IMAGE = 'data:image/jpeg;base64,';
 const POIDS_MAX_PHOTO = 3500000;   // octets ; au-delà, on montre l'aperçu
 const ACTION_REFERENT = 'referent';
+const ONGLETS_AJOUTES = ['quetes', 'recompenses', 'chantiers', 'grilles', 'bravos', 'trouvailles'];   // créés tout seuls s'ils manquent
+const BONUS_MAX = 20;
 const DOMAINE_PAR_DEFAUT = 'concordia.fr';
+const BINOME = { invite: 'invité', confirme: 'confirmé', decline: 'décliné' };
+const ESSAIS_BINGO = 40;           // réponses proposées par personne et par quart d'heure
 
 let _entetes = {};
+let _lus = {};                     // onglets déjà lus pendant la demande en cours
+let LANGUE = 'fr';                 // langue du site qui pose la demande : « fr » ou « en »
 
 /* ================= Points d'entrée ================= */
 
 function doGet() { return sortie({ ok: true, service: "La marelle de l'engagement" }); }
 
 function doPost(e) {
-  _entetes = {}; DOMAINES = null;
+  _entetes = {}; _lus = {}; DOMAINES = null; LANGUE = 'fr';
   let rep;
   try {
     const req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (req.lang === 'en') LANGUE = 'en';
     const nom = String(req.fn || '');
     if (!Object.prototype.hasOwnProperty.call(API, nom)) throw refus('Demande inconnue.');
     rep = Object.assign({ ok: true }, API[nom](req) || {});
@@ -82,7 +98,12 @@ const API = {
     const code = String(parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 8), 16) % 900000 + 100000);
     cache.put('code:' + email, code, 900);
     cache.remove('ess:' + email);
-    MailApp.sendEmail({
+    MailApp.sendEmail(LANGUE === 'en' ? {
+      to: email, name: "La marelle de l'engagement (Concordia)",
+      subject: code + " : your code for La marelle de l'engagement",
+      body: 'Hello,\n\nYour sign-in code: ' + code + '\nIt is valid for 15 minutes.\n\n' +
+        'If you did not ask for it, just ignore this message.\n\nThe Concordia team'
+    } : {
       to: email, name: "La marelle de l'engagement (Concordia)",
       subject: code + " : ton code pour La marelle de l'engagement",
       body: 'Bonjour,\n\nTon code de connexion : ' + code + '\nIl est valable 15 minutes.\n\n' +
@@ -110,10 +131,12 @@ const API = {
         const pseudo = pseudoValide(req.pseudo, email);
         const antenne = antenneValide(req.antenne);
         mdpValide(mdp);
+        const parrain = S(req.parrain) ? parPseudo(req.parrain) : null;   // « Qui t'a fait découvrir le carnet ? »
+        if (S(req.parrain) && !parrain) throw refus('Aucun carnet ne porte ce pseudo. Vérifie-le, ou laisse le champ vide.');
         ajouter('benevoles', {
           email: email, pseudo: pseudo, antenne: antenne, role: ROLES[0],
           visible: req.visible === false ? 'non' : 'oui', favoris: '', inscrit_le: aujourdhui(),
-          mot_de_passe: empreinteMdp(mdp)
+          mot_de_passe: empreinteMdp(mdp), parrain: parrain ? parrain.email : ''
         });
         b = lire('benevoles').find(function (x) { return x.email === email; });
       } else {
@@ -152,9 +175,8 @@ const API = {
   deconnexion: function (req) {
     const h = hacher(S(req.jeton));
     verrou(function () {
-      const sh = feuille('sessions');
       lire('sessions').filter(function (s) { return S(s.jeton) === h; }).reverse()
-        .forEach(function (s) { sh.deleteRow(s._ligne); });
+        .forEach(function (s) { supprimer('sessions', s._ligne); });
     });
     return {};
   },
@@ -170,6 +192,13 @@ const API = {
     const photo = S(req.photo), vignette = S(req.vignette);
     if (photo && (photo.indexOf(PREFIXE_IMAGE) !== 0 || photo.length > 4000000)) throw refus('Photo trop lourde ou illisible.');
     if (photo && (vignette.indexOf(PREFIXE_IMAGE) !== 0 || vignette.length > 49000)) throw refus('Aperçu de la photo illisible.');
+    const lieu = lire('antennes').some(function (x) { return S(x.antenne) === S(req.lieu); }) ? S(req.lieu) : '';
+    const avec = S(req.avec) ? parPseudo(req.avec) : null;               // défi réalisé en binôme
+    if (S(req.avec) && !avec) throw refus('Aucun carnet ne porte ce pseudo. Vérifie-le, ou laisse le champ vide.');
+    if (avec && avec.email === b.email) throw refus('Un binôme, c\'est avec quelqu\'un d\'autre que toi.');
+    const regle = regleBinome(a.binome);
+    if (regle && !avec) throw refus('Ce défi se fait en binôme : indique le pseudo de la personne.');
+    if (regle === 'autre' && S(avec.antenne) === S(b.antenne)) throw refus("Ce défi se fait avec quelqu'un d'une autre antenne que la tienne.");
     return verrou(function () {
       const deja = lire('hautsfaits').filter(function (h) {
         return h.email === b.email && S(h.action) === id && h.statut !== STATUT.retire;
@@ -177,6 +206,9 @@ const API = {
       if (deja.some(function (h) { return h.statut === STATUT.valide; })) throw refus('Tu as déjà validé ce haut fait.');
       if (deja.some(function (h) { return h.statut === STATUT.attente; })) throw refus('Ta demande est déjà en attente.');
       const ancien = deja.find(function (h) { return h.statut === STATUT.preciser; });
+      const jourJ = aujourdhui(), debut = dateDe(a.debut), fin = dateDe(a.fin);   // défi daté : une fête, un événement
+      if (!ancien && debut && jourJ < debut) throw refus("Ce défi n'est pas encore ouvert.");
+      if (!ancien && fin && jourJ > fin) throw refus('Ce défi est terminé pour cette saison.');
       const hid = ancien ? S(ancien.id) : 'HF-' + Utilities.getUuid().slice(0, 8).toUpperCase();
       let url = ancien ? S(ancien.photo) : '';
       if (photo) {
@@ -188,13 +220,18 @@ const API = {
       }
       const champs = {
         date: aujourdhui(), note: note, photo: url, reutilisable: (req.reutilisable && url) ? 'oui' : 'non',
-        statut: STATUT.attente, message: '', decide_par: '', decide_le: ''
+        statut: STATUT.attente, message: '', decide_par: '', decide_le: '', lieu: lieu,
+        avec: avec ? avec.email : '',
+        avec_statut: !avec ? '' : (ancien && ancien.avec === avec.email && S(ancien.avec_statut)) || BINOME.invite
       };
       if (ancien) modifier('hautsfaits', ancien._ligne, champs);
-      else ajouter('hautsfaits', Object.assign({
-        id: hid, email: b.email, pseudo: b.pseudo, antenne: b.antenne, action: id,
-        titre: S(a.titre), points: Number(a.points) || 0
-      }, champs));
+      else {
+        const quete = quetesActives().find(function (q) { return q.action === id; });   // bonus fixé le jour de la déclaration
+        ajouter('hautsfaits', Object.assign({
+          id: hid, email: b.email, pseudo: b.pseudo, antenne: b.antenne, action: id,
+          titre: S(a.titre), points: (Number(a.points) || 0) + (quete ? quete.bonus : 0), quete: quete ? quete.nom : ''
+        }, champs));
+      }
       return etatDe(b);
     });
   },
@@ -298,32 +335,111 @@ const API = {
     });
   },
 
+  // Binôme : la personne citée confirme (ou non) qu'elle était là.
+  binome: function (req) {
+    const b = utilisateur(req);
+    const id = S(req.id);
+    return verrou(function () {
+      const h = lire('hautsfaits').find(function (x) {
+        return S(x.id) === id && x.avec === b.email && x.avec_statut === BINOME.invite && x.statut !== STATUT.retire;
+      });
+      if (!h) throw refus("Cette invitation n'est plus d'actualité.");
+      modifier('hautsfaits', h._ligne, { avec_statut: req.reponse === 'oui' ? BINOME.confirme : BINOME.decline });
+      return etatDe(b);
+    });
+  },
+
+  // Bravo : un par personne et par photo de la photothèque ; un second clic le retire.
+  bravo: function (req) {
+    const b = utilisateur(req);
+    const id = S(req.id);
+    return verrou(function () {
+      const h = lire('hautsfaits').find(function (x) { return S(x.id) === id; });
+      if (!h || h.statut !== STATUT.valide || !estOui(h.reutilisable) || !h.photo) throw refus("Cette photo n'est pas dans la photothèque.");
+      if (h.email === b.email) throw refus("C'est ta photo : les bravos viennent des autres.");
+      const tous = lire('bravos').filter(function (x) { return S(x.photo) === id; });
+      const mien = tous.find(function (x) { return x.email === b.email; });
+      if (mien) supprimer('bravos', mien._ligne);
+      else ajouter('bravos', { photo: id, email: b.email, date: aujourdhui() });
+      return { bravos: tous.length + (mien ? -1 : 1), moi: !mien };
+    });
+  },
+
+  // Bingo des chantiers : la réponse se vérifie ici, elle n'est jamais envoyée au site avant d'être trouvée.
+  deviner: function (req) {
+    const b = utilisateur(req);
+    const id = S(req.chantier), proposition = cleReponse(req.reponse);
+    if (!proposition) throw refus('Écris ta réponse.');
+    const cache = CacheService.getScriptCache();
+    const n = Number(cache.get('bingo:' + b.email) || 0);
+    if (n >= ESSAIS_BINGO) throw refus("Beaucoup d'essais d'un coup ! Reprends dans un quart d'heure.");
+    cache.put('bingo:' + b.email, String(n + 1), 900);
+    const c = lesChantiers().find(function (x) { return x.id === id; });
+    if (!c) throw refus("Ce chantier n'est plus dans la grille.");
+    if (c.reponses.indexOf(proposition) < 0) return { juste: false };
+    return verrou(function () {
+      const deja = lire('trouvailles').some(function (t) { return t.email === b.email && S(t.chantier) === id; });
+      if (!deja) ajouter('trouvailles', { email: b.email, chantier: id, date: aujourdhui() });
+      return Object.assign({ juste: true }, etatDe(b));
+    });
+  },
+
   collectif: function (req) {
-    utilisateur(req);
+    const b = utilisateur(req);
     const cfg = laConfig();
     const ben = lire('benevoles');
     const parEmail = {};
     ben.forEach(function (x) { parEmail[x.email] = x; });
     const delegDe = {};
     const parDelegation = {};
-    cfg.antennes.forEach(function (a) { delegDe[a.antenne] = a.delegation; parDelegation[a.delegation] = 0; });
+    const parAntenne = {};
+    cfg.antennes.forEach(function (a) { delegDe[a.antenne] = a.delegation; parDelegation[a.delegation] = 0; parAntenne[a.antenne] = 0; });
     const valides = lire('hautsfaits').filter(function (h) { return h.statut === STATUT.valide; });
-    const pointsDe = {};
-    let total = 0;
+    const pointsDe = {}, deSaison = {}, soutien = {};
+    let total = 0, faits = 0;
     valides.forEach(function (h) {
       const p = Number(h.points) || 0;
-      total += p;
-      pointsDe[h.email] = (pointsDe[h.email] || 0) + p;
-      const d = delegDe[S(h.antenne)];
-      if (d) parDelegation[d] += p;
+      pointsDe[h.email] = (pointsDe[h.email] || 0) + p;          // points d'une personne : depuis toujours
+      if (S(h.decide_le) < cfg.saison.debut) return;             // compteur collectif : il repart à chaque saison
+      total += p; faits++; deSaison[h.email] = true;
+      const chez = S(h.antenne), d = delegDe[chez];
+      if (d) { parDelegation[d] += p; parAntenne[chez] += p; }
+      // Coup de main : un défi réalisé dans une autre antenne, ou en binôme avec quelqu'un d'une autre antenne, compte aussi pour elle.
+      const duo = h.avec_statut === BINOME.confirme && parEmail[h.avec] ? S(parEmail[h.avec].antenne) : '';
+      [S(h.lieu), duo].filter(function (x, i, t) { return x && x !== chez && delegDe[x] && t.indexOf(x) === i; })
+        .forEach(function (x) { soutien[x] = (soutien[x] || 0) + p; });
     });
     const vig = indexVignettes();
+    const bravos = {}, lesMiens = {};
+    lire('bravos').forEach(function (x) {
+      bravos[S(x.photo)] = (bravos[S(x.photo)] || 0) + 1;
+      if (x.email === b.email) lesMiens[S(x.photo)] = true;
+    });
+    const enPhoto = function (h) {
+      return {
+        id: S(h.id), pseudo: S((parEmail[h.email] || h).pseudo), date: S(h.decide_le) || S(h.date),
+        action: S(h.action), titre: S(h.titre), image: vig[S(h.id)],
+        bravos: bravos[S(h.id)] || 0, moi: !!lesMiens[S(h.id)], mienne: h.email === b.email
+      };
+    };
     const galerie = valides.filter(function (h) { return estOui(h.reutilisable) && h.photo && vig[S(h.id)]; })
-      .sort(function (x, y) { return S(y.decide_le).localeCompare(S(x.decide_le)); }).slice(0, 12)
-      .map(function (h) {
+      .sort(function (x, y) { return S(y.decide_le).localeCompare(S(x.decide_le)); }).slice(0, 12).map(enPhoto);
+    // Photo du mois : la plus applaudie parmi celles validées ce mois-ci, et la lauréate du mois dernier.
+    const laur = laureats(valides, bravos), ceMois = aujourdhui().slice(0, 7), avant = moisPrecedent(ceMois);
+    const enLaureate = function (mois) {
+      const h = laur[mois];
+      return h && vig[S(h.id)] ? Object.assign(enPhoto(h), { mois: mois }) : null;
+    };
+    // Fil d'actualité : les dernières validations ; le pseudo n'apparaît que si le profil est visible.
+    const fil = valides.map(function (h, i) { return { h: h, i: i }; })
+      .sort(function (x, y) { return S(y.h.decide_le).localeCompare(S(x.h.decide_le)) || y.i - x.i; }).slice(0, 10)
+      .map(function (x) {
+        const h = x.h, qui = parEmail[h.email];
+        const duo = h.avec_statut === BINOME.confirme ? parEmail[h.avec] : null;
         return {
-          id: S(h.id), pseudo: (parEmail[h.email] || h).pseudo, date: S(h.decide_le) || S(h.date),
-          action: S(h.action), titre: S(h.titre), image: vig[S(h.id)]
+          pseudo: qui && estOui(qui.visible) ? S(qui.pseudo) : '', antenne: S(h.antenne), action: S(h.action),
+          titre: S(h.titre), date: S(h.decide_le) || S(h.date), quete: S(h.quete),
+          avec: duo && estOui(duo.visible) ? S(duo.pseudo) : ''
         };
       });
     const visibles = ben.filter(function (x) { return estOui(x.visible) && pointsDe[x.email]; })
@@ -331,14 +447,19 @@ const API = {
       .sort(function (x, y) { return x.pseudo.localeCompare(y.pseudo); });
     return {
       collectif: {
-        points: total, hautsFaits: valides.length, actifs: Object.keys(pointsDe).length,
+        points: total, hautsFaits: faits, actifs: Object.keys(deSaison).length,
         delegations: Object.keys(parDelegation).map(function (d) {
           return {
             nom: d, points: parDelegation[d],
             antennes: cfg.antennes.filter(function (a) { return a.delegation === d; }).map(function (a) { return a.antenne; })
           };
         }),
-        galerie: galerie, benevoles: visibles
+        // Part du mur de chaque antenne : ses points de la saison, et ceux apportés par les coups de main des autres.
+        antennes: cfg.antennes.map(function (a) {
+          return { nom: a.antenne, delegation: a.delegation, points: parAntenne[a.antenne], soutien: soutien[a.antenne] || 0 };
+        }),
+        galerie: galerie, photoDuMois: { courant: enLaureate(ceMois), precedent: enLaureate(avant) },
+        fil: fil, benevoles: visibles
       }
     };
   }
@@ -347,52 +468,111 @@ const API = {
 /* ================= Règles et calculs ================= */
 
 function laConfig() {
+  const en = LANGUE === 'en';
+  const tr = function (o, c) { return (en && S(o[c + '_en'])) || S(o[c]); };      // colonne « …_en » si elle est remplie
   const r = {};
   lire('reglages').forEach(function (x) { r[S(x.cle)] = x.valeur; });
+  const reg = function (c, fr, anglais) { return (en && (S(r[c + '_en']) || (!S(r[c]) && anglais))) || S(r[c]) || fr || ''; };
+  const jourJ = aujourdhui();
+  const recompenses = lire('recompenses').map(function (x) { return { seuil: Math.round(Number(x.seuil) || 0), texte: tr(x, 'recompense') }; })
+    .filter(function (x) { return x.seuil > 0 && x.texte; }).sort(function (x, y) { return x.seuil - y.seuil; });
+  const coord = function (v, min, max) { const n = Number(v); return S(v) !== '' && n >= min && n <= max ? n : null; };
   return {
     actions: lire('actions').filter(function (a) { return S(a.id) && estOui(a.actif); }).map(function (a) {
-      const lien = lienSur(a.lien);
+      const lien = lienSur(a.lien), debut = dateDe(a.debut), fin = dateDe(a.fin);
       return {
-        id: S(a.id), niveau: Number(a.niveau) || 1, points: Number(a.points) || 0, titre: S(a.titre),
-        lien: lien, lienTexte: lien ? S(a.texte_lien).slice(0, 80) : ''
+        id: S(a.id), niveau: Number(a.niveau) || 1, points: Number(a.points) || 0, titre: tr(a, 'titre'),
+        lien: lien, lienTexte: lien ? tr(a, 'texte_lien').slice(0, 80) : '',
+        debut: debut, fin: fin, etat: debut && jourJ < debut ? 'avant' : fin && jourJ > fin ? 'apres' : '',
+        binome: regleBinome(a.binome)
       };
     }),
+    quetes: quetesActives().map(function (q) { return { nom: en ? q.nomEn || q.nom : q.nom, action: q.action, debut: q.debut, fin: q.fin, bonus: q.bonus }; }),
     parcours: lire('parcours').filter(function (p) { return S(p.nom); }).map(function (p) {
-      return { nom: S(p.nom), etapes: ETAPES.map(function (c) { return S(p[c]); }).filter(Boolean) };
+      return {
+        nom: tr(p, 'nom'), etapes: ETAPES.map(function (c) { return S(p[c]); }).filter(Boolean),
+        regle: /^tou/i.test(S(p.regle)) ? 'tous' : 'niveau'      // « tous » : il faut valider chaque défi du parcours
+      };
     }),
-    paliers: lire('paliers').map(function (p) { return { seuil: Number(p.seuil) || 0, nom: S(p.nom) }; })
+    paliers: lire('paliers').map(function (p) { return { seuil: Number(p.seuil) || 0, nom: tr(p, 'nom') }; })
       .sort(function (x, y) { return x.seuil - y.seuil; }),
-    antennes: lire('antennes').filter(function (a) { return S(a.antenne); })
-      .map(function (a) { return { antenne: S(a.antenne), delegation: S(a.delegation) }; }),
+    antennes: lire('antennes').filter(function (a) { return S(a.antenne); }).map(function (a) {
+      return { antenne: S(a.antenne), delegation: S(a.delegation), lat: coord(a.lat, -90, 90), lon: coord(a.lon, -180, 180) };
+    }),
     niveaux: {
-      1: S(r.niveau1) || 'Facile & Fun', 2: S(r.niveau2) || 'Intermédiaire & Challenges', 3: S(r.niveau3) || 'Hardcore & Ultimate'
+      1: reg('niveau1', 'Facile & Fun', 'Easy & Fun'), 2: reg('niveau2', 'Intermédiaire & Challenges', 'Intermediate & Challenges'),
+      3: reg('niveau3', 'Hardcore & Ultimate', 'Hardcore & Ultimate')
     },
-    objectif: { points: Number(r.objectif_points) || 0, titre: S(r.objectif_titre) },
+    // Le mur : l'objectif collectif est le dernier palier de récompense (à défaut, le réglage « objectif_points »).
+    objectif: {
+      points: recompenses.length ? recompenses[recompenses.length - 1].seuil : Number(r.objectif_points) || 0,
+      titre: reg('objectif_titre')
+    },
+    mur: { titre: reg('mur_titre', 'Le mur qui nous sépare de la paix', 'The wall between us and peace'), mot: reg('mur_mot', 'Paix', 'Peace').slice(0, 12) },
+    recompenses: recompenses,
+    saison: laSaison(r.saison_debut),
+    chantiers: lesChantiers().map(function (c) {
+      return { id: c.id, antenne: c.antenne, lat: c.lat, lon: c.lon, indice: en ? c.indiceEn || c.indice : c.indice, masque: c.masque };
+    }),
+    // Bingo de saison : la grille en cours, sinon la prochaine.
+    grille: lire('grilles').map(function (g) {
+      const debut = dateDe(g.debut);
+      return { nom: tr(g, 'nom') || 'Bingo', debut: debut, fin: dateDe(g.fin), aVenir: !!debut && debut > jourJ, cases: CASES.map(function (c) { return S(g[c]); }) };
+    }).filter(function (g) { return g.cases.every(Boolean) && (!g.fin || g.fin >= jourJ); })
+      .sort(function (x, y) { return x.debut.localeCompare(y.debut); })[0] || null,
     inscription: S(r.inscription) || 'ouverte'
   };
 }
 
 function etatDe(b) {
-  const miens = {};
-  let points = 0, enAttente = 0;
-  lire('hautsfaits').forEach(function (h) {
+  const miens = {}, invitations = [];
+  const parEmail = {};
+  const ben = lire('benevoles');
+  ben.forEach(function (x) { parEmail[x.email] = x; });
+  const pseudoDe = function (email) { return parEmail[email] ? S(parEmail[email].pseudo) : ''; };
+  const tous = lire('hautsfaits');
+  const aValide = {};                                    // personnes ayant au moins un haut fait validé
+  let points = 0, enAttente = 0, binomes = 0;
+  tous.forEach(function (h) {
+    if (h.statut === STATUT.valide) aValide[h.email] = true;
     if (h.statut === STATUT.attente && h.email !== b.email) enAttente++;
+    if (h.avec === b.email && h.statut !== STATUT.retire) {
+      if (h.avec_statut === BINOME.invite) {
+        invitations.push({ id: S(h.id), pseudo: pseudoDe(h.email) || S(h.pseudo), action: S(h.action), titre: S(h.titre), date: S(h.date) });
+      } else if (h.avec_statut === BINOME.confirme && h.statut === STATUT.valide) binomes++;
+    }
     if (h.email !== b.email || h.statut === STATUT.retire) return;
-    if (h.statut === STATUT.valide) points += Number(h.points) || 0;
+    if (h.statut === STATUT.valide) {
+      points += Number(h.points) || 0;
+      if (h.avec_statut === BINOME.confirme) binomes++;
+    }
     miens[S(h.action)] = {
       id: S(h.id), statut: h.statut, date: S(h.statut === STATUT.valide ? (h.decide_le || h.date) : h.date),
+      fait: S(h.date), quete: S(h.quete), lieu: S(h.lieu), avec: h.avec ? pseudoDe(h.avec) : '', avecStatut: S(h.avec_statut),
       note: S(h.note), message: S(h.message), photo: !!h.photo, reutilisable: estOui(h.reutilisable), points: Number(h.points) || 0
     };
   });
-  const antennes = lire('antennes');
-  const a = antennes.find(function (x) { return S(x.antenne) === S(b.antenne); });
+  const a = lire('antennes').find(function (x) { return S(x.antenne) === S(b.antenne); });
+  // Photo du mois : les mois déjà terminés où ma photo a été la plus applaudie.
+  const laur = laureats(tous.filter(function (h) { return h.statut === STATUT.valide; }), null), ceMois = aujourdhui().slice(0, 7);
+  const photosDuMois = Object.keys(laur).filter(function (m) { return m < ceMois && laur[m].email === b.email; }).length;
+  const trouves = {};
+  const chantiers = lesChantiers();
+  if (chantiers.length) lire('trouvailles').forEach(function (t) {
+    const c = t.email === b.email && chantiers.find(function (x) { return x.id === S(t.chantier); });
+    if (c) trouves[c.id] = { nom: c.nom, lieu: c.lieu };
+  });
   return {
     moi: {
       pseudo: S(b.pseudo), antenne: S(b.antenne), delegation: a ? S(a.delegation) : '',
       role: estSalarie(b) ? 'salarie' : estReferent(b) ? 'referent' : 'benevole',
       visible: estOui(b.visible), favoris: liste(b.favoris), inscritLe: S(b.inscrit_le)
     },
-    miens: miens, points: points, aValider: estReferent(b) ? enAttente : 0
+    miens: miens, points: points, aValider: estReferent(b) ? enAttente : 0,
+    invitations: invitations, binomes: binomes, photosDuMois: photosDuMois, trouves: trouves,
+    // Parrainage : compte dès le premier haut fait validé de la personne accueillie.
+    filleuls: ben.filter(function (x) { return x.parrain === b.email && aValide[x.email]; }).length,
+    parraine: !!(S(b.parrain) && aValide[b.email])
   };
 }
 
@@ -403,7 +583,8 @@ function laFile(b) {
   return lire('hautsfaits').filter(function (h) { return h.statut === STATUT.attente; }).map(function (h) {
     return {
       id: S(h.id), date: S(h.date), pseudo: S((parEmail[h.email] || h).pseudo), antenne: S(h.antenne),
-      action: S(h.action), titre: S(h.titre), points: Number(h.points) || 0, note: S(h.note),
+      action: S(h.action), titre: S(h.titre), points: Number(h.points) || 0, note: S(h.note), lieu: S(h.lieu),
+      avec: h.avec ? S((parEmail[h.avec] || {}).pseudo) : '', avecStatut: S(h.avec_statut),
       reutilisable: estOui(h.reutilisable), aPhoto: !!h.photo, image: vig[S(h.id)] || '',
       lien: estSalarie(b) ? S(h.photo) : '', mien: h.email === b.email,
       reserve: S(h.action) === ACTION_REFERENT && !estSalarie(b)
@@ -470,6 +651,76 @@ function lienSur(v) {
   if (/^[^\s@<>"':]+@[^\s@<>"']+\.[a-z]{2,}$/i.test(v)) return 'mailto:' + v;
   return /^(https:\/\/|mailto:)[^\s<>"']+$/i.test(v) ? v : '';
 }
+// Quêtes en cours aujourd'hui : un défi du catalogue mis en avant entre deux dates, avec des points bonus.
+function quetesActives() {
+  const jourJ = aujourdhui();
+  const actifs = {};
+  lire('actions').forEach(function (a) { if (S(a.id) && estOui(a.actif)) actifs[S(a.id)] = true; });
+  return lire('quetes').map(function (q) {
+    return {
+      nom: S(q.nom).slice(0, 60) || 'Quête du mois', nomEn: S(q.nom_en).slice(0, 60), action: S(q.action), debut: dateDe(q.debut), fin: dateDe(q.fin),
+      bonus: Math.max(0, Math.min(BONUS_MAX, Math.round(Number(q.bonus) || 0)))
+    };
+  }).filter(function (q) {
+    return actifs[q.action] && (!q.debut || q.debut <= jourJ) && (!q.fin || q.fin >= jourJ);
+  });
+}
+// Date d'une cellule : une vraie date du Sheet, « 2026-12-31 » ou « 31/12/2026 ».
+function dateDe(v) {
+  v = S(v);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+  const m = v.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})$/);
+  return m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : '';
+}
+// Lauréates de la photo du mois : par mois de validation, la photo réutilisable la plus applaudie (la plus ancienne en cas d'égalité).
+function laureats(valides, bravos) {
+  if (!bravos) { bravos = {}; lire('bravos').forEach(function (x) { bravos[S(x.photo)] = (bravos[S(x.photo)] || 0) + 1; }); }
+  const parMois = {};
+  valides.forEach(function (h) {
+    const n = bravos[S(h.id)] || 0, mois = S(h.decide_le).slice(0, 7);
+    if (!n || !h.photo || !estOui(h.reutilisable) || !/^\d{4}-\d{2}$/.test(mois)) return;
+    const tenant = parMois[mois];
+    if (!tenant || n > tenant.n || (n === tenant.n && S(h.decide_le) < S(tenant.h.decide_le))) parMois[mois] = { h: h, n: n };
+  });
+  Object.keys(parMois).forEach(function (m) { parMois[m] = parMois[m].h; });
+  return parMois;
+}
+// Saison : du 1er septembre au 31 août, ou à partir de la date du réglage « saison_debut ».
+function laSaison(reglage) {
+  const jourJ = aujourdhui(), an = Number(jourJ.slice(0, 4));
+  let debut = dateDe(reglage);
+  if (!debut || debut > jourJ) debut = (jourJ.slice(5) >= '09-01' ? an : an - 1) + '-09-01';
+  const a = Number(debut.slice(0, 4)), chevauche = debut.slice(5) > '01-01';
+  return { debut: debut, nom: chevauche ? a + '-' + (a + 1) : String(a) };
+}
+// Colonne « binome » d'un défi : vide, « oui » (à deux) ou « autre antenne » (avec quelqu'un d'une autre antenne).
+function regleBinome(v) { return /autre/i.test(S(v)) ? 'autre' : estOui(v) ? 'oui' : ''; }
+function moisPrecedent(m) {
+  const p = m.split('-').map(Number);
+  return p[1] === 1 ? (p[0] - 1) + '-12' : p[0] + '-' + ('0' + (p[1] - 1)).slice(-2);
+}
+// Chantiers du bingo. Le site ne reçoit qu'un indice, une position arrondie et le nom masqué (« S•••••-•••-••••• »).
+function lesChantiers() {
+  const nombre = function (v, pas) { return S(v) === '' || isNaN(Number(v)) ? null : Math.round(Number(v) / pas) * pas; };
+  return lire('chantiers').filter(function (c) { return S(c.id) && S(c.antenne) && S(c.nom); }).map(function (c) {
+    const nom = S(c.nom), lieu = S(c.lieu);
+    return {
+      id: S(c.id), antenne: S(c.antenne), nom: nom, lieu: lieu, indice: S(c.indice).slice(0, 200), indiceEn: S(c.indice_en).slice(0, 200),
+      lat: nombre(c.lat, 0.5), lon: nombre(c.lon, 0.5),
+      masque: nom.split('').map(function (l, i) { return i === 0 || /[\s\-'’.,()]/.test(l) ? l : '•'; }).join(''),
+      reponses: [nom, lieu].concat(S(c.autres_reponses).split(/[;\n]/)).map(cleReponse).filter(Boolean)
+    };
+  });
+}
+// Compare deux réponses sans tenir compte des accents, des majuscules, des tirets ni de « Saint »/« St ».
+function cleReponse(v) {
+  return S(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/\bsainte?s?\b/g, 'st').replace(/\bste\b/g, 'st').replace(/[^a-z0-9]/g, '').slice(0, 80);
+}
+function parPseudo(pseudo) {
+  const p = S(pseudo).replace(/\s+/g, ' ').toLowerCase();
+  return lire('benevoles').find(function (x) { return S(x.pseudo).toLowerCase() === p; }) || null;
+}
 function exigerDroitPhoto(h, b) {
   const libre = h.statut === STATUT.valide && estOui(h.reutilisable);
   if (h.email !== b.email && !estReferent(b) && !libre) throw refus("Cette photo n'est pas partagée.");
@@ -513,9 +764,9 @@ function antenneValide(x) {
   return a;
 }
 function purgerSessions() {
-  const sh = feuille('sessions'), auj = aujourdhui();
+  const auj = aujourdhui();
   lire('sessions').filter(function (s) { return S(s.expire) < auj; }).reverse()
-    .forEach(function (s) { sh.deleteRow(s._ligne); });
+    .forEach(function (s) { supprimer('sessions', s._ligne); });
 }
 
 /* ================= Photos ================= */
@@ -545,7 +796,16 @@ function poserVignette(id, image) {
 
 function classeur() { return SpreadsheetApp.getActiveSpreadsheet(); }
 function feuille(k) {
-  const sh = classeur().getSheetByName(NOMS[k]);
+  let sh = classeur().getSheetByName(NOMS[k]);
+  if (!sh && ONGLETS_AJOUTES.indexOf(k) >= 0) {       // onglet arrivé après l'installation : il se crée tout seul
+    try {
+      sh = classeur().insertSheet(NOMS[k]);
+      sh.getRange(1, 1, 1, COLONNES[k].length).setValues([COLONNES[k]]).setFontWeight('bold');
+      sh.setFrozenRows(1);
+      const lignes = SEMIS[k];
+      if (lignes && lignes.length) sh.getRange(2, 1, lignes.length, lignes[0].length).setValues(lignes);
+    } catch (x) { sh = classeur().getSheetByName(NOMS[k]); }
+  }
   if (!sh) throw new Error('Onglet manquant : ' + NOMS[k] + '. Relance « installer ».');
   return sh;
 }
@@ -562,6 +822,7 @@ function entetes(k) {
   return _entetes[k];
 }
 function lire(k) {
+  if (_lus[k]) return _lus[k];
   const valeurs = feuille(k).getDataRange().getValues();
   const tete = (valeurs[0] || []).map(S);
   const cols = COLONNES[k];
@@ -578,12 +839,16 @@ function lire(k) {
     });
     if (!vide) lignes.push(o);
   }
+  _lus[k] = lignes;
   return lignes;
 }
+function supprimer(k, ligne) { feuille(k).deleteRow(ligne); _lus[k] = null; }
 function ajouter(k, obj) {
+  _lus[k] = null;
   feuille(k).appendRow(entetes(k).map(function (c) { return Object.prototype.hasOwnProperty.call(obj, c) ? sur(obj[c]) : ''; }));
 }
 function modifier(k, ligne, obj) {
+  _lus[k] = null;
   const sh = feuille(k), tete = entetes(k);
   Object.keys(obj).forEach(function (c) {
     const i = tete.indexOf(c);
@@ -593,6 +858,7 @@ function modifier(k, ligne, obj) {
 function verrou(f) {
   const l = LockService.getScriptLock();
   l.waitLock(25000);
+  _lus = {};                         // sous le verrou, on relit le Sheet
   try { return f(); } finally { l.releaseLock(); }
 }
 
@@ -619,7 +885,7 @@ function hacher(texte) {
 
 /** Crée les onglets, le catalogue de départ et les dossiers Drive. Peut être relancée sans rien écraser. */
 function installer() {
-  _entetes = {};
+  _entetes = {}; _lus = {};
   const ss = classeur();
   ss.setSpreadsheetTimeZone(FUSEAU);
   Object.keys(NOMS).forEach(function (k) {
@@ -665,6 +931,101 @@ function listeDeroulante(k, colonne, valeurs) {
   feuille(k).getRange(2, i + 1, 2000, 1).setDataValidation(regle);
 }
 
+/* Version anglaise du contenu de départ (colonnes « …_en » du Sheet). */
+const TITRES_EN = {
+  gateau: "Meet the team (staff and volunteers) over a cake, or even BRING a cake!",
+  reseaux: "Follow us on social media and reshare a post",
+  adherer: "Become a member of the association",
+  amis: "Tell 3 friends about Concordia and what it does",
+  ca1: "Meet a member of the Board of Directors",
+  fdf1: "Meet a member of the Training of Trainers team",
+  atelier1: "Take part in a Concordia workshop",
+  vieasso: "Organise a community-life event",
+  textes: "Read the orientation text and the educational project",
+  coupdemain: "Help the team: tidy the garage, sort the cutlery, pack up a workcamp…",
+  noms: "Come up with names for workcamp projects",
+  drapeau: "Create the association's flag, mascot and anthem",
+  espacepublic: "Do something visible in public space: posters, chalk drawings…",
+  bookcrossing: "Set up a bookcrossing to start a Concordia library",
+  visiteville: "Show newly arrived European Solidarity Corps volunteers around town",
+  temoinces: "Share your experience at European Solidarity Corps pre-departure sessions (if you have already taken part)",
+  projetasso: "Read the association's project",
+  voice: "Discover the Voice project",
+  discovereu: "Discover the DiscoverEU programme",
+  arrivee: "Help welcome the volunteers arriving on a workcamp",
+  rencontreantenne: "Meet a volunteer from another branch",
+  projetantennes: "Create a project with someone from another branch",
+  halloween: "Come to the Halloween party",
+  findannee: "Come to the end-of-year party",
+  galette: "Share the galette des rois (the Epiphany cake)",
+  accueil: "Welcome new volunteers",
+  valoriser: "Showcase Concordia projects on social media, the website…",
+  adherer3: "Get 3 people to join the association",
+  ag: "Come and take part in the General Assembly",
+  visiteprojet: "Visit a project (European, workcamp, youth participation…)",
+  ca2: "Attend or take part in a Board of Directors meeting",
+  fdf2: "Attend or take part in a Training of Trainers session",
+  partager: "Share a topic that matters to you or moves you (documentary, series, book, article…)",
+  atelier2: "Organise a Concordia workshop: film debate, clean-up walk…",
+  don: "Make a donation (money, goods, time…)",
+  chiner: "Go bargain-hunting for Concordia",
+  elu: "Talk about Concordia to an elected official in your town",
+  inspirer: "Inspire others by sharing your journey with volunteers",
+  representer: "Represent Concordia at events (fairs, forums…)",
+  tutorer: "Mentor one or more volunteers",
+  instances: "Take part in other bodies (for example the Alliance's Necessary Action Groups or Communities of Interest)",
+  recurrent: "Start a recurring event (a language café)",
+  crepes: "Organise a crêpe sale",
+  mentorfr: "Be a French-language mentor for a European Solidarity Corps volunteer",
+  communauteces: "Run the community of European Solidarity Corps volunteers, abroad in Europe or back in France",
+  pssm: "Get trained in Mental Health First Aid",
+  rmc: "Take part in a Multi-College Meeting",
+  creerto: "Take part in writing the orientation text",
+  recruter: "Develop ways to find new volunteers",
+  animer: "Lead a project or a workcamp as a volunteer",
+  mecenes: "Look for sponsors or legacies",
+  ag3: "Help organise the General Assembly",
+  workshop: "Run a workshop on a project or a workcamp",
+  ca3: "Stand for election and commit to the Board of Directors",
+  fdf3: "Join the Training of Trainers and become a trainer",
+  reflexion: "Open a discussion on a topic close to your heart and turn it into a project (youth exchange, training course…)",
+  caritatif: "Organise a large-scale charity event (bathtub race, Pimp your trolley…)",
+  projet: "Build your own project to get involved (European Solidarity Corps, Service Civique, international workcamp)",
+  municipales: "Stand in the municipal elections",
+  plaidoyer: "Write an advocacy paper or lead a petition",
+  assoscool: "Bonus: found the « Les Assos Cool » collective to sound the alarm: associations are… sinking",
+  calendriers: "Go door to door selling Concordia calendars",
+  concert: "Organise a concert",
+  santementale: "Set up volunteer actions to raise awareness of mental health (in schools, etc.)",
+  statuts: "Propose a rewrite of the statutes",
+  referent: "Become a lead volunteer and validate other people's achievements"
+};
+const LIENS_EN = {
+  "Trouver mon antenne": "Find my branch", "Notre Instagram": "Our Instagram", "Adhérer à Concordia": "Join Concordia",
+  "Écrire au Conseil d'administration": "Write to the Board of Directors", "La Formation de formateurices": "The Training of Trainers",
+  "Les textes de l'association": "The association's texts (in French)",
+  "Les missions du Corps européen de solidarité": "European Solidarity Corps opportunities",
+  "Lire le projet associatif": "Read the association's project (in French)",
+  "Les documents des assemblées générales": "General Assembly documents (in French)", "Le Conseil d'administration": "The Board of Directors",
+  "Nos réseaux internationaux": "Our international networks", "Le texte d'orientation 2026-2029": "The 2026-2029 orientation text (in French)",
+  "Devenir animateur·rice de chantier": "Become a workcamp leader", "Les échanges de jeunes": "Youth exchanges",
+  "Toutes les façons de s'engager": "All the ways to get involved", "Le programme DiscoverEU": "The DiscoverEU programme"
+};
+const PARCOURS_EN = {
+  "Accueil": "Welcome", "Adhésion et soutien": "Membership and support", "Assemblée générale et instances": "General Assembly and governing bodies",
+  "Conseil d'administration": "Board of Directors", "Formation de formateurices": "Training of Trainers", "Idées et débats": "Ideas and debates",
+  "Organisation d'événements": "Organising events", "Citoyenneté": "Citizenship", "Faire rayonner les projets": "Spreading the word about projects",
+  "Textes fondateurs": "Founding texts", "Volontariat européen": "European volunteering", "Faire connaître Concordia": "Making Concordia known",
+  "Vie de l'antenne": "Branch life", "Collecte de fonds": "Fundraising", "Sur le terrain": "In the field", "Santé mentale": "Mental health",
+  "D'une fête à l'autre": "From one party to the next", "Entre antennes": "Between branches"
+};
+const BINOMES = { rencontreantenne: 'autre antenne', projetantennes: 'autre antenne' };   // défis qui se font forcément à deux
+// Défis datés : on ne peut les déclarer qu'entre ces deux dates (une ligne par saison dans le Sheet).
+const DATES = {
+  halloween: ['2026-10-15', '2027-01-31'], findannee: ['2026-12-01', '2027-01-31'], galette: ['2027-01-01', '2027-02-28']
+};
+const REGLE_TOUS = { "D'une fête à l'autre": 'tous' };   // parcours dont il faut valider chaque défi
+
 /* Contenu de départ, tiré du document « Actions bénévoles - répertoire ». Tout se modifie ensuite dans le Sheet. */
 const SEMIS = {
   actions: [
@@ -685,6 +1046,12 @@ const SEMIS = {
     ["visiteville", 1, "Faire visiter la ville aux volontaires du Corps européen de solidarité nouvellement arrivé·es", "https://youth.europa.eu/go-abroad/volunteering/opportunities_en", "Les missions du Corps européen de solidarité"],
     ["temoinces", 1, "Témoigner lors des sessions de préparation au départ du Corps européen de solidarité (quand on y a déjà participé)", "https://youth.europa.eu/go-abroad/volunteering/opportunities_en", "Les missions du Corps européen de solidarité"],
     ["projetasso", 1, "Lire le projet associatif", "https://www.concordia.fr/wp-content/uploads/2022/05/PROJET-ASSOCIATIF-CONCORDIA.pdf", "Lire le projet associatif"],
+    ["voice", 1, "Découvrir le projet Voice"],
+    ["discovereu", 1, "Découvrir le programme DiscoverEU", "https://youth.europa.eu/discovereu_fr", "Le programme DiscoverEU"],
+    ["arrivee", 1, "Aider à l'arrivée des volontaires sur un chantier"],
+    ["halloween", 1, "Venir à la soirée d'Halloween"],
+    ["findannee", 1, "Venir à la fête de fin d'année"],
+    ["galette", 1, "Partager la galette des rois"],
     ["accueil", 2, "Accueillir les nouvelleux bénévoles", "https://www.concordia.fr/notre-association/nos-equipes/", "Trouver mon antenne"],
     ["valoriser", 2, "Valoriser les projets Concordia sur les réseaux sociaux, le site internet…"],
     ["adherer3", 2, "Faire adhérer 3 personnes à l'association", "https://www.concordia.fr/notre-association/adherer-a-concordia/", "Adhérer à Concordia"],
@@ -707,6 +1074,7 @@ const SEMIS = {
     ["communauteces", 2, "Animer la communauté des volontaires du Corps européen de solidarité, parti·es en Europe ou de retour en France", "https://youth.europa.eu/go-abroad/volunteering/opportunities_en", "Les missions du Corps européen de solidarité"],
     ["pssm", 2, "Se former aux Premiers secours en santé mentale"],
     ["rmc", 2, "Participer à une Réunion multi-collèges"],
+    ["rencontreantenne", 2, "Rencontrer un·e bénévole d'une autre antenne"],
     ["creerto", 2, "Participer à la création du texte d'orientation", "https://www.concordia.fr/wp-content/uploads/2026/07/TO-2026-2029-avec-mise-en-forme.pdf", "Le texte d'orientation 2026-2029"],
     ["recruter", 3, "Développer des moyens pour trouver de nouvelleux bénévoles"],
     ["animer", 3, "Animer bénévolement un projet ou un chantier", "https://www.concordia.fr/sengager/devenir-animateur%c2%b7rice-de-chantier/", "Devenir animateur·rice de chantier"],
@@ -725,8 +1093,12 @@ const SEMIS = {
     ["concert", 3, "Organiser un concert"],
     ["santementale", 3, "Mettre en place des actions bénévoles pour sensibiliser à la santé mentale (en école, etc.)"],
     ["statuts", 3, "Proposer une réécriture des statuts"],
+    ["projetantennes", 3, "Créer un projet avec quelqu'un d'une autre antenne"],
     [ACTION_REFERENT, 3, "Devenir bénévole référent·e et valider les hauts faits des autres"]
-  ].map(function (a) { return [a[0], a[1], a[1], a[2], 'oui', a[3] || '', a[4] || '']; }),
+  ].map(function (a) {
+    const d = DATES[a[0]] || ['', ''];
+    return [a[0], a[1], a[1], a[2], 'oui', a[3] || '', a[4] || '', d[0], d[1], BINOMES[a[0]] || '', TITRES_EN[a[0]] || '', LIENS_EN[a[4]] || ''];
+  }),
   parcours: [
     ["Accueil", "gateau", "accueil", "recruter"],
     ["Adhésion et soutien", "adherer", "adherer3", "mecenes"],
@@ -742,20 +1114,53 @@ const SEMIS = {
     ["Faire connaître Concordia", "noms", "representer", "plaidoyer", "drapeau", "espacepublic", "assoscool"],
     ["Vie de l'antenne", "coupdemain", "recurrent", ACTION_REFERENT, "bookcrossing"],
     ["Collecte de fonds", "don", "calendriers", "chiner", "crepes", "concert"],
-    ["Sur le terrain", "visiteprojet", "workshop", "inspirer"],
-    ["Santé mentale", "pssm", "santementale"]
-  ].map(function (p) { while (p.length < 1 + ETAPES_MAX) p.push(''); return p; }),
+    ["Sur le terrain", "visiteprojet", "workshop", "inspirer", "arrivee"],
+    ["Entre antennes", "voice", "rencontreantenne", "projetantennes", "discovereu"],
+    ["Santé mentale", "pssm", "santementale"],
+    ["D'une fête à l'autre", "halloween", "findannee", "galette"]
+  ].map(function (p) {
+    const nom = p[0];
+    while (p.length < 1 + ETAPES_MAX) p.push('');
+    return p.concat([REGLE_TOUS[nom] || '', PARCOURS_EN[nom] || '']);
+  }),
 
-  paliers: [[0, 'Nouvelle recrue'], [5, 'Coup de main'], [12, 'Bâtisseureuse'], [25, "Pilier de l'asso"], [45, 'Légende de Concordia']],
+  paliers: [[0, 'Nouvelle recrue', 'New recruit'], [5, 'Coup de main', 'Helping hand'], [12, 'Bâtisseureuse', 'Builder'],
+    [25, "Pilier de l'asso", 'Pillar of the association'], [45, 'Légende de Concordia', 'Concordia legend']],
+  // Paliers collectifs : ce que l'on gagne ensemble quand le compteur national atteint le seuil.
+  recompenses: [
+    [100, "On organise un goûter à l'antenne", "We throw a tea party at the branch"],
+    [300, "Avez-vous déjà vu un T-shirt Concordia ?", "Have you ever seen a Concordia T-shirt?"],
+    [600, "Soirée nationale : on vous invite à l'Assemblée générale et on vous paie un coup à boire",
+      "National evening: you are invited to the General Assembly and the first drink is on us"],
+    [1000, "Serait-ce la résurrection du Weekend VAN (Vie associative nationale) ?",
+      "Could this be the resurrection of the VAN Weekend (the national community-life weekend)?"]
+  ],
+  // Jeu des chantiers : liste d'essai (Picardie). L'indice et la position approximative sont les seules aides envoyées au site.
+  chantiers: [
+    ['avricourt', 'Hauts-de-France', 'Avricourt', '', 49.66, 2.86, "Dans l'Oise (60)", '', 'In the Oise department (60)'],
+    ['saintmaximin', 'Hauts-de-France', 'Saint-Maximin', '', 49.22, 2.45, "Dans l'Oise (60)", '', 'In the Oise department (60)'],
+    ['roye', 'Hauts-de-France', 'Roye', '', 49.7, 2.79, 'Dans la Somme (80)', '', 'In the Somme department (80)'],
+    ['lilly', 'Hauts-de-France', 'Lilly', '', 49.4, 1.57, "Dans l'Eure (27)", '', 'In the Eure department (27)'],
+    ['dannes', 'Hauts-de-France', 'Dannes', '', 50.59, 1.61, 'Dans le Pas-de-Calais (62)', '', 'In the Pas-de-Calais department (62)']
+  ],
+  // Bingo de saison : neuf défis du catalogue, une ligne par saison.
+  grilles: [
+    ['Bingo de la saison des chantiers', '2027-05-01', '2027-09-30',
+      'arrivee', 'visiteprojet', 'coupdemain', 'gateau', 'animer', 'valoriser', 'visiteville', 'workshop', 'inspirer',
+      'Workcamp season bingo']
+  ],
   antennes: [
-    ['Île-de-France', 'Siège national'],
-    ['Hauts-de-France', 'Nord-Ouest'], ['Bretagne', 'Nord-Ouest'], ['Centre-Val de Loire', 'Nord-Ouest'],
-    ['Aquitaine', 'Sud-Ouest'], ['Midi-Pyrénées', 'Sud-Ouest'], ['Languedoc-Roussillon', 'Sud-Ouest'],
-    ['Rhône-Alpes', 'Sud-Est'], ['PACA', 'Sud-Est'], ['Auvergne', 'Sud-Est']
+    ['Île-de-France', 'Siège national', 48.86, 2.35],
+    ['Hauts-de-France', 'Nord-Ouest', 49.89, 2.3], ['Bretagne', 'Nord-Ouest', 48.11, -1.68], ['Centre-Val de Loire', 'Nord-Ouest', 47.39, 0.69],
+    ['Aquitaine', 'Sud-Ouest', 44.84, -0.58], ['Midi-Pyrénées', 'Sud-Ouest', 43.6, 1.44], ['Languedoc-Roussillon', 'Sud-Ouest', 43.61, 3.88],
+    ['Rhône-Alpes', 'Sud-Est', 45.76, 4.84], ['PACA', 'Sud-Est', 43.3, 5.37], ['Auvergne', 'Sud-Est', 45.78, 3.09]
   ],
   reglages: [
     ['niveau1', 'Facile & Fun'], ['niveau2', 'Intermédiaire & Challenges'], ['niveau3', 'Hardcore & Ultimate'],
+    ['niveau1_en', 'Easy & Fun'], ['niveau2_en', 'Intermediate & Challenges'], ['niveau3_en', 'Hardcore & Ultimate'],
     ['objectif_points', 300], ['objectif_titre', 'Objectif collectif de la saison'],
+    ['mur_titre', 'Le mur qui nous sépare de la paix'], ['mur_titre_en', 'The wall between us and peace'],
+    ['mur_mot', 'Paix'], ['mur_mot_en', 'Peace'],
     ['inscription', 'ouverte'],
     ['domaine_validation', DOMAINE_PAR_DEFAUT]
   ]

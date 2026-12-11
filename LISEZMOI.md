@@ -37,10 +37,36 @@ Dans le dépôt : **Settings > Pages > Deploy from a branch**, branche `main`, d
   bouton sur la fiche du défi ; `texte_lien` est le texte du bouton (« Écrire au Conseil d'administration »).
 - **Parcours** : un nom, puis jusqu'à huit défis (colonnes `etape1` à `etape8`, dans n'importe quel ordre). Le site les
   regroupe par niveau ; le badge s'obtient avec au moins un défi validé dans chaque niveau du parcours.
-- **Bénévoles** : la colonne `role` donne accès à la validation (`référent·e`) ou à tout (`salarié·e`).
+- **Quêtes** : une ligne par quête. `nom` (« Quête de décembre »), `action` (l'identifiant d'un défi de l'onglet
+  Actions), `debut` et `fin` (dates incluses), `bonus` (points en plus, 0 pour une simple mise en avant). La quête
+  s'affiche en haut des défis entre ces deux dates ; le bonus est acquis si le défi est déclaré pendant la quête.
+- **Actions > debut et fin** : facultatif. Un défi daté (une fête, un événement) ne peut être déclaré qu'entre ces
+  deux dates. Pour le rejouer la saison suivante, ajouter une nouvelle ligne avec un nouvel identifiant.
+- **Actions > binome** : vide, `oui` (le défi se fait à deux) ou `autre antenne` (à deux, avec quelqu'un d'une autre
+  antenne). Le binôme confirme d'un clic dans son carnet.
+- **Parcours > regle** : vide en général. `tous` pour un parcours de saison dont il faut valider chaque défi
+  (« D'une fête à l'autre »).
+- **Récompenses** : les paliers du mur collectif. `seuil` (points) et `recompense` (le texte affiché). Le dernier
+  seuil est l'objectif du mur. Le compteur collectif repart de zéro à chaque saison, le 1er septembre ; pour choisir
+  une autre date, ajouter la ligne `saison_debut` dans Réglages. Les points de chaque personne, eux, se gardent.
+- **Réglages > mur_titre et mur_mot** : le titre du mur et le mot qui apparaît derrière les briques.
+- **Bingo** : une ligne par grille de saison. `nom`, `debut`, `fin`, puis neuf identifiants de défis (`case1` à
+  `case9`, de gauche à droite et de haut en bas). Le site montre la grille en cours, sinon la prochaine.
+- **Chantiers** : le jeu « Devine les chantiers ». `id` (un mot sans espace), `antenne`, `nom` (la réponse), `lieu`
+  (autre réponse acceptée, par exemple la commune), `lat` et `lon` (la position ; le site ne reçoit qu'un arrondi),
+  `indice`, `autres_reponses` (séparées par des points-virgules). Les réponses ne sont jamais envoyées au site avant
+  d'être trouvées. Les majuscules, les accents, les tirets et « Saint »/« St » ne comptent pas.
+- **Antennes > lat et lon** : la position de l'antenne sur la carte du profil (tour de France des antennes).
+- **Bravos** et **Chantiers trouvés** : remplis par le site (bravos de la photothèque, chantiers devinés).
+- **Version anglaise** : le drapeau en haut à droite bascule le site. Les textes du site sont dans `docs/en.js`. Pour
+  le contenu du Sheet, remplir les colonnes `…_en` (`titre_en`, `texte_lien_en`, `nom_en`, `recompense_en`,
+  `indice_en`) et les réglages `niveau1_en`, `mur_titre_en`, `mur_mot_en` ; une case vide affiche le français.
+- **Bénévoles** : la colonne `parrain` garde qui a fait découvrir le carnet. La colonne `role` donne accès à la validation (`référent·e`) ou à tout (`salarié·e`).
   La colonne `mot_de_passe` contient une empreinte illisible, jamais le mot de passe. La vider oblige la personne à en
   choisir un nouveau par « Mot de passe oublié ».
 - **Hauts faits** : toutes les déclarations. On peut aussi valider à la main en changeant la colonne `statut`.
+  `lieu` est l'antenne où le défi a été réalisé, `avec` et `avec_statut` le binôme et sa réponse. Un défi réalisé dans
+  une autre antenne, ou en binôme avec quelqu'un d'une autre antenne, compte aussi pour la part de mur de celle-ci.
 - **Réglages > inscription** : `ouverte` (tout le monde peut créer son carnet) ou `liste` (seules les adresses déjà
   présentes dans l'onglet Bénévoles).
 - **Réglages > domaine_validation** : `concordia.fr` par défaut. Toute personne inscrite avec une adresse de ce domaine
@@ -65,9 +91,18 @@ node test/logique.test.js
 ```
 
 ```bash
+node test/jeux.test.js
+```
+
+```bash
+node test/langue.test.js
+```
+
+```bash
 node test/parcours.e2e.js
 ```
 
-Le premier vérifie les règles (connexion, déclaration, validation, droits). Le second joue le parcours complet dans un
-navigateur (il demande Playwright). Les deux tournent sur une imitation des services Google : ils ne remplacent pas un
+Les deux premiers vérifient les règles (connexion, déclaration, validation, droits, mur, binôme, jeux). Le troisième
+vérifie que chaque texte a sa traduction anglaise. Le dernier joue le parcours complet dans un
+navigateur (il demande Playwright). Tous tournent sur une imitation des services Google : ils ne remplacent pas un
 essai sur le vrai Sheet.
