@@ -18,7 +18,8 @@ let E = null;            // mon état : moi, miens, points, aValider
 let jeton = garde.get('hf_jeton');
 let FILE = null, COLL = null;
 const VIG = {};          // vignettes déjà chargées
-let filtre = { lvl: 0, st: 'all' };
+let filtre = { lvl: 0, st: 'all', q: '' };
+const sansAccent = x => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 let login = { etape: 'entrer', email: '', code: '', motif: 'creer' };
 let hit = null, occupe = 0, brouillon = null;
 
@@ -109,6 +110,34 @@ function optionsAntennes(sel) {
 }
 function connecter(j) { jeton = j.jeton; garde.set('hf_jeton', jeton); prendreEtat(j); login = { etape: 'entrer', email: '', code: '', motif: 'creer' }; toast(`Bienvenue, ${E.moi.pseudo} !`); render(); }
 
+function listeDefis() {
+  const mots = sansAccent(filtre.q).split(/\s+/).filter(Boolean);
+  const actif = filtre.lvl || filtre.st !== 'all' || mots.length;
+  let html = '', shown = 0;
+  [1, 2, 3].forEach(l => {
+    if (filtre.lvl && filtre.lvl !== l) return;
+    const all = C.actions.filter(a => a.niveau === l);
+    const list = all.filter(a => {
+      const st = statusOf(a.id), t = sansAccent(a.titre);
+      return (filtre.st === 'all' || st === filtre.st || (filtre.st === 'todo' && st === 'refused')) && mots.every(m => t.includes(m));
+    });
+    if (!list.length) return;
+    shown += list.length;
+    const done = all.filter(a => statusOf(a.id) === 'ok').length;
+    html += `<section class="level l${l}"><header><h2>${esc(C.niveaux[l])}</h2>${E ? `<span class="n num">${done} / ${all.length}</span>` : `<span class="n num">${pl(all.length, 'action')}</span>`}</header>
+    <div class="rows">${list.map(a => {
+      const st = statusOf(a.id), m = E && E.miens[a.id];
+      const right = st === 'todo' ? `<span class="go">Je l'ai fait</span>` : stamp(a.id);
+      const sub = st === 'ok' ? `Validé le ${fmtLong(m.date)}` : st === 'pending' ? 'Envoyé, en attente de validation' : st === 'refused' ? 'À compléter, voir le message' : pl(a.points, 'point');
+      return `<button type="button" class="row" data-act="open" data-v="${esc(a.id)}"><span><span class="t">${esc(a.titre)}</span><span class="hint">${sub}</span></span>${right}</button>`;
+    }).join('')}</div></section>`;
+  });
+  const bilan = !actif ? '' : shown
+    ? `<p class="bilan" role="status">${pl(shown, 'défi')} sur ${C.actions.length} <button type="button" class="link" data-act="raz">Tout réafficher</button></p>`
+    : `<p class="bilan" role="status">Aucun défi ne correspond. <button type="button" class="link" data-act="raz">Tout réafficher</button></p>`;
+  return bilan + html;
+}
+
 /* ---------- vues ---------- */
 const VIEWS = {
   defis: { label: 'Défis', render() {
@@ -124,27 +153,13 @@ const VIEWS = {
       </section>`;
     }
     const stF = { all: 'Tous', todo: 'À faire', pending: 'En attente', ok: 'Validés' };
-    html += `<div class="filters">
-      <div class="chips"><span class="lab">Niveau</span>${[0, 1, 2, 3].map(l => `<button type="button" class="chip" data-act="lvl" data-v="${l}" aria-pressed="${filtre.lvl === l}">${l ? esc(C.niveaux[l]) : 'Tous'}</button>`).join('')}</div>
-      ${E ? `<div class="chips"><span class="lab">Statut</span>${Object.keys(stF).map(k => `<button type="button" class="chip" data-act="st" data-v="${k}" aria-pressed="${filtre.st === k}">${stF[k]}</button>`).join('')}</div>` : ''}
-    </div>`;
-    let shown = 0;
-    [1, 2, 3].forEach(l => {
-      if (filtre.lvl && filtre.lvl !== l) return;
-      const all = C.actions.filter(a => a.niveau === l);
-      const list = all.filter(a => !E || filtre.st === 'all' || statusOf(a.id) === filtre.st || (filtre.st === 'todo' && statusOf(a.id) === 'refused'));
-      if (!list.length) return;
-      shown += list.length;
-      const done = all.filter(a => statusOf(a.id) === 'ok').length;
-      html += `<section class="level l${l}"><header><h2>${esc(C.niveaux[l])}</h2>${E ? `<span class="n num">${done} / ${all.length}</span>` : `<span class="n num">${pl(all.length, 'action')}</span>`}</header>
-      <div class="rows">${list.map(a => {
-        const st = statusOf(a.id), m = E && E.miens[a.id];
-        const right = st === 'todo' ? `<span class="go">Je l'ai fait</span>` : stamp(a.id);
-        const sub = st === 'ok' ? `Validé le ${fmtLong(m.date)}` : st === 'pending' ? 'Envoyé, en attente de validation' : st === 'refused' ? 'À compléter, voir le message' : pl(a.points, 'point');
-        return `<button type="button" class="row" data-act="open" data-v="${esc(a.id)}"><span><span class="t">${esc(a.titre)}</span><span class="hint">${sub}</span></span>${right}</button>`;
-      }).join('')}</div></section>`;
-    });
-    if (!shown) html += `<p class="muted">Aucune action ne correspond à ces filtres.</p>`;
+    if (!E) filtre.st = 'all';
+    html += `<div class="filters" role="search" aria-label="Filtrer les défis">
+      <div class="field f-q"><label for="f-q">Recherche</label><input type="search" id="f-q" value="${esc(filtre.q)}" placeholder="Un mot du défi : gâteau, AG, RMC…" autocomplete="off" enterkeyhint="search"></div>
+      <div class="field"><label for="f-lvl">Niveau</label><select id="f-lvl"><option value="0">Tous</option>${[1, 2, 3].map(l => `<option value="${l}"${filtre.lvl === l ? ' selected' : ''}>${l} · ${esc(C.niveaux[l])}</option>`).join('')}</select></div>
+      ${E ? `<div class="field"><label for="f-st">Statut</label><select id="f-st">${Object.keys(stF).map(k => `<option value="${k}"${filtre.st === k ? ' selected' : ''}>${stF[k]}</option>`).join('')}</select></div>` : ''}
+    </div>
+    <div id="defis-liste">${listeDefis()}</div>`;
     return html;
   } },
 
@@ -314,8 +329,7 @@ document.addEventListener('click', async e => {
   const v = el.dataset.v, d = $('#sheet');
   try {
     switch (el.dataset.act) {
-      case 'lvl': filtre.lvl = +v; break;
-      case 'st': filtre.st = v; break;
+      case 'raz': filtre = { lvl: 0, st: 'all', q: '' }; break;
       case 'open': openSheet(v); return;
       case 'close': d.close(); return;
       case 'go-login': d.close(); window.scrollTo(0, 0); { const i = $('#l-ident') || $('#l-mail') || $('#l-code') || $('#l-pseudo') || $('#l-nmdp'); if (i) i.focus(); } return;
@@ -333,6 +347,16 @@ document.addEventListener('click', async e => {
   render();
 });
 
+function filtrer(e) {
+  const t = e.target;
+  if (t.id === 'f-q') filtre.q = t.value.slice(0, 60);
+  else if (t.id === 'f-lvl') filtre.lvl = +t.value;
+  else if (t.id === 'f-st') filtre.st = t.value;
+  else return;
+  const l = $('#defis-liste'); if (l) l.innerHTML = listeDefis();
+}
+document.addEventListener('input', filtrer);
+document.addEventListener('change', filtrer);
 document.addEventListener('change', async e => {
   if (e.target.id !== 'f-photo') return;
   const f = e.target.files[0], box = $('#f-prev');

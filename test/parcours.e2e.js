@@ -38,6 +38,22 @@ const PORT = 8137, URL0 = `http://localhost:${PORT}/`, out = process.argv[2];
     await s.click('[data-act="open"][data-v="crepes"]'); await s.waitForSelector('#sheet .ph img'); await s.click('#sheet [data-act="fav"]');
     await s.click('#sheet [data-act="close"]'); await s.click('#tabs a:has-text("Profil")'); await s.waitForSelector('.fav:not(.empty)'); await shot(s, '4-profil');
 
+    // 3 bis. Filtres des défis : recherche sans accents, listes Niveau et Statut, remise à zéro
+    await s.click('#tabs a:has-text("Défis")'); await s.waitForSelector('#f-q');
+    const lignes = () => s.locator('#defis-liste .row').count();
+    assert.strictEqual(await lignes(), 55); assert.strictEqual(await s.locator('.bilan').count(), 0);
+    await s.fill('#f-q', 'rmc'); assert.strictEqual(await lignes(), 1); assert(/1 défi sur 55/.test(await s.locator('.bilan').innerText()));
+    assert.strictEqual(await s.evaluate(() => document.activeElement.id), 'f-q', 'la recherche garde le curseur');
+    await s.fill('#f-q', 'CREPES vente'); assert.strictEqual(await lignes(), 1); await shot(s, '4a-recherche');
+    await s.selectOption('#f-st', 'todo'); assert.strictEqual(await lignes(), 0); assert(/Aucun défi/.test(await s.locator('.bilan').innerText()));
+    await s.selectOption('#f-st', 'ok'); assert.strictEqual(await lignes(), 1);
+    await s.fill('#f-q', ''); await s.selectOption('#f-st', 'all'); await s.selectOption('#f-lvl', '2');
+    assert.strictEqual(await lignes(), 22); assert.strictEqual(await s.locator('#defis-liste .level').count(), 1);
+    await s.click('[data-act="raz"]'); assert.strictEqual(await lignes(), 55);
+    assert.strictEqual(await s.inputValue('#f-lvl'), '0'); assert.strictEqual(await s.inputValue('#f-q'), '');
+    await s.click('#tabs a:has-text("Profil")'); await s.waitForSelector('[data-act="logout"]');
+    await i.click('#tabs a:has-text("Défis")'); await i.selectOption('#f-lvl', '2'); await shot(i, '4b-filtres-ordinateur'); await i.selectOption('#f-lvl', '0');
+
     // 4. Vue collective
     await i.click('#tabs a:has-text("Collectif")'); await i.waitForSelector('.photos img'); await shot(i, '5-collectif');
     assert.strictEqual(await i.locator('.tile .v').first().innerText(), '2');
