@@ -265,6 +265,11 @@ ok('démarrage en un appel, catalogue gardé en mémoire dix minutes', () => {
   A('config', {}); ligne('Actions', 'id', 'gateau')[col('Actions', 'titre')] = 'Changé';
   assert.strictEqual(A('config', {}).config.actions.find(a => a.id === 'gateau').titre, titre, 'servi depuis la mémoire');
   g.cache.clear(); assert.strictEqual(A('config', {}).config.actions.find(a => a.id === 'gateau').titre, 'Changé');
+  // les onglets stables sont gardés aussi, mais une écriture du site les rafraîchit aussitôt
+  feuille('Événements').push(['Fête surprise', iso(jour(2)), '', '', '', '', '', '']); A('etat', { jeton: sacha });
+  assert(!A('config', {}).config.evenements.some(e => e.titre === 'Fête surprise'), 'encore en mémoire');
+  g.cache.delete('cfg:8:fr'); assert(!A('config', {}).config.evenements.some(e => e.titre === 'Fête surprise'), "l'onglet lui-même est en mémoire");
+  g.envoyerRappels(); g.cache.delete('cfg:8:fr'); assert(A('config', {}).config.evenements.some(e => e.titre === 'Fête surprise'), 'une écriture du site vide la mémoire de cet onglet');
   ligne('Actions', 'id', 'gateau')[col('Actions', 'titre')] = titre; g.cache.clear(); g.reglages.cacheConfig = false;
 });
 console.log(`\n${n} groupes de tests réussis`);
