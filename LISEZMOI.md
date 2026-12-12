@@ -56,6 +56,8 @@ Dans le dépôt : **Settings > Pages > Deploy from a branch**, branche `main`, d
 - **Réglages > mur_photo** : la photo révélée derrière le mur (`mur.jpg`, à déposer dans `docs/`, ou une adresse
   https). **mur_photo_cadre** : la partie à montrer, en % (gauche, haut, largeur, hauteur). Sans photo, le mur
   garde son mot.
+- **Chantiers > vague** : un numéro (1, 2, 3…) pour choisir les chantiers proposés en premier ; ceux de la vague 1
+  d'abord, puis la 2… Sans numéro, le chantier passe après tous les autres. Dans une même vague, l'ordre change chaque jour.
 - **Chantiers > anecdote, anecdote_en, photo** : la récompense affichée une fois le chantier trouvé (une phrase,
   et une adresse https d'image). Chaque jour, chacun·e reçoit cinq chantiers à deviner parmi ceux qui lui restent.
 - **Vitesse** : le catalogue est gardé dix minutes en mémoire côté Google. Une modification du Sheet (défis,

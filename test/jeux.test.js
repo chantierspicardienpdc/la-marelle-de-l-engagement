@@ -254,6 +254,14 @@ ok('jeu des chantiers : cinq par jour, compteur collectif, récompense à la dé
   assert(!JSON.stringify(A('config', {}).config.chantiers).includes('moulin'), "l'anecdote ne part pas avant d'avoir trouvé");
   assert(e.jeu.complets['Hauts-de-France'] >= 0 || e.jeu.complets['Hauts-de-France'] === undefined);
 });
+ok('jeu des chantiers : la colonne « vague » choisit les premiers chantiers proposés', () => {
+  const j = inscrire('vague@exemple.org', 'Vague', 'PACA'), f = feuille('Chantiers');
+  f[0].push('vague'); const v = f[0].length - 1, premiers = ['plus1', 'plus3', 'plus5', 'roye', 'dannes'];
+  f.slice(1).forEach(l => { l[v] = premiers.includes(l[0]) ? 1 : l[0] === 'plus6' ? 2 : ''; });
+  let e = A('etat', { jeton: j }); assert.deepStrictEqual(e.duJour.slice().sort(), premiers.slice().sort(), 'la vague 1 en premier');
+  e = A('deviner', { jeton: j, chantier: 'roye', reponse: 'Roye' }); assert(e.juste); assert(e.duJour.includes('plus6') && !e.duJour.includes('roye'), 'puis la vague 2, puis les autres');
+  f.forEach(l => { l.length = v; });
+});
 ok('fiche des autres : visible seulement si le profil est public', () => {
   const p = A('profilDe', { jeton: ines, pseudo: 'sacha' }).profil; assert(p.pseudo === 'Sacha' && p.points > 0 && p.nombre === p.faits.length && Array.isArray(p.photos) && !('email' in p));
   ligne('Bénévoles', 'pseudo', 'Sacha')[col('Bénévoles', 'visible')] = 'non';

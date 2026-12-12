@@ -23,7 +23,7 @@ const COLONNES = {
   paliers: ['seuil', 'nom', 'nom_en'],
   recompenses: ['seuil', 'recompense', 'recompense_en'],
   antennes: ['antenne', 'delegation', 'lat', 'lon'],
-  chantiers: ['id', 'antenne', 'nom', 'lieu', 'lat', 'lon', 'indice', 'autres_reponses', 'indice_en', 'anecdote', 'anecdote_en', 'photo'],
+  chantiers: ['id', 'antenne', 'nom', 'lieu', 'lat', 'lon', 'indice', 'autres_reponses', 'indice_en', 'anecdote', 'anecdote_en', 'photo', 'vague'],
   reglages: ['cle', 'valeur'],
   benevoles: ['email', 'pseudo', 'antenne', 'role', 'visible', 'favoris', 'inscrit_le', 'mot_de_passe', 'parrain', 'photo', 'rappels'],
   hautsfaits: ['id', 'date', 'email', 'pseudo', 'antenne', 'action', 'titre', 'points', 'statut', 'note', 'photo',
@@ -914,12 +914,13 @@ function moisPrecedent(m) {
 }
 // Chantiers du bingo. Le site ne reçoit qu'un indice, une position arrondie et le nom masqué (« S•••••-•••-••••• »).
 // Sélection du jour : l'ordre des chantiers est remélangé chaque jour (le même pour tout le monde) ;
-// chacun·e reçoit les premiers qu'il ou elle n'a pas encore trouvés.
+// chacun·e reçoit les premiers qu'il ou elle n'a pas encore trouvés. La colonne « vague » (1, 2, 3…) fait passer
+// certains chantiers avant les autres : ceux de la vague 1 d'abord, puis la 2… ; sans numéro, en dernier.
 function chantiersDuJour(chantiers, trouves) {
   const jourJ = aujourdhui();
   return chantiers.filter(function (c) { return !trouves[c.id]; })
-    .map(function (c) { return { id: c.id, ordre: hacher(jourJ + '|' + c.id) }; })
-    .sort(function (x, y) { return x.ordre < y.ordre ? -1 : 1; }).slice(0, CHANTIERS_PAR_JOUR).map(function (c) { return c.id; });
+    .map(function (c) { return { id: c.id, vague: c.vague, ordre: hacher(jourJ + '|' + c.id) }; })
+    .sort(function (x, y) { return x.vague !== y.vague ? x.vague - y.vague : x.ordre < y.ordre ? -1 : 1; }).slice(0, CHANTIERS_PAR_JOUR).map(function (c) { return c.id; });
 }
 // Indices du jeu des chantiers : rien au départ (seul le département est affiché), le nombre de lettres après
 // un essai raté, la première lettre à partir du deuxième essai raté (donc pour le troisième essai).
@@ -935,6 +936,7 @@ function lesChantiers() {
       id: S(c.id), antenne: S(c.antenne), nom: nom, lieu: lieu, indice: S(c.indice).slice(0, 200), indiceEn: S(c.indice_en).slice(0, 200),
       lat: nombre(c.lat, 0.5), lon: nombre(c.lon, 0.5),
       anecdote: S(c.anecdote).slice(0, 400), anecdoteEn: S(c.anecdote_en).slice(0, 400), photo: /^https:\/\//i.test(lienSur(c.photo)) ? lienSur(c.photo) : '',
+      vague: Number(c.vague) > 0 ? Number(c.vague) : 9999,
       reponses: [nom, lieu].concat(S(c.autres_reponses).split(/[;\n]/)).map(cleReponse).filter(Boolean)
     };
   });
