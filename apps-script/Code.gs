@@ -210,6 +210,10 @@ const API = {
       if (rejeu === 'mois') {                                            // une fois par mois
         const ceMois = aujourdhui().slice(0, 7);
         if (deja.some(function (h) { return h.statut === STATUT.valide && (S(h.decide_le) || S(h.date)).slice(0, 7) === ceMois; })) throw refus('Tu as déjà validé ce défi ce mois-ci. Reviens le mois prochain !');
+      } else if (rejeu === 'saison') {                                   // une fois par saison, les points comptent chaque année
+        const reg = {}; lire('reglages').forEach(function (x) { reg[S(x.cle)] = x.valeur; });
+        const depuis = laSaison(reg.saison_debut).debut;
+        if (deja.some(function (h) { return h.statut === STATUT.valide && (S(h.decide_le) || S(h.date)) >= depuis; })) throw refus('Tu as déjà validé ce défi cette saison. Rendez-vous à la prochaine !');
       } else if (rejeu) {                                                // une fois par antenne : il faut dire laquelle
         if (!lieu) throw refus('Indique dans quelle antenne tu as réalisé ce défi.');
         if (deja.some(function (h) { return h.statut === STATUT.valide && S(h.lieu) === lieu; })) throw refus('Tu as déjà validé ce défi dans cette antenne.');
@@ -549,7 +553,7 @@ function laConfig() {
     mur: { titre: reg('mur_titre', 'Le mur qui nous sépare de la paix', 'The wall between us and peace'), mot: reg('mur_mot', 'Paix', 'Peace').slice(0, 12),
       // Photo révélée derrière le mur : un fichier du site (« mur.jpg ») ou une adresse https ; cadre = gauche, haut, largeur, hauteur en %.
       photo: /^(https:\/\/[^\s<>"']+|[\w.-]+\.(jpe?g|png|webp))$/i.test(reg('mur_photo', '', '')) ? reg('mur_photo', '', '') : '',
-      cadre: reg('mur_photo_cadre', '', '').split(/[\s;,]+/).map(Number).filter(function (n) { return n >= 0 && n <= 100; }).slice(0, 4) },
+      cadre: reg('mur_photo_cadre', '', '').split(/[\s;,]+/).filter(Boolean).map(Number).filter(function (n) { return n >= 0 && n <= 100; }).slice(0, 4) },
     recompenses: recompenses,
     saison: laSaison(r.saison_debut),
     chantiers: lesChantiers().map(function (c) {
@@ -791,8 +795,9 @@ function laSaison(reglage) {
 }
 // Colonne « binome » d'un défi : vide, « oui » (à deux) ou « autre antenne » (avec quelqu'un d'une autre antenne).
 // Colonne « rejouable » d'un défi : vide, « antenne » (une fois dans chaque antenne) ou « mois » (une fois par mois,
-// les points ne comptent que la première fois : c'est la persévérance qui est récompensée, par un badge).
-function regleRejouable(v) { return /antenne/i.test(S(v)) ? 'antenne' : /mois/i.test(S(v)) ? 'mois' : ''; }
+// les points ne comptent que la première fois : c'est la persévérance qui est récompensée, par un badge)
+// ou « saison » (les grands rendez-vous : une fois par saison, et chaque année de participation compte).
+function regleRejouable(v) { return /antenne/i.test(S(v)) ? 'antenne' : /mois/i.test(S(v)) ? 'mois' : /saison|an/i.test(S(v)) ? 'saison' : ''; }
 function regleBinome(v) { return /autre/i.test(S(v)) ? 'autre' : estOui(v) ? 'oui' : ''; }
 function moisPrecedent(m) {
   const p = m.split('-').map(Number);
@@ -1123,7 +1128,8 @@ const PARCOURS_EN = {
   "D'une fête à l'autre": "From one party to the next", "Entre antennes": "Between branches"
 };
 // Défis rejouables : « antenne » = une fois par antenne visitée (de quoi nourrir le tour de France).
-const REJOUABLES = { gateau: 'antenne', coupdemain: 'mois' };
+// Par défaut tout se rejoue chaque mois, sauf les défis de saison datés et « devenir référent·e ».
+const REJOUABLES = { gateau: 'antenne', ag: 'saison', rmc: 'saison', referent: 'non' };
 const BINOMES = { rencontreantenne: 'autre antenne', projetantennes: 'autre antenne' };   // défis qui se font forcément à deux
 // Défis datés : on ne peut les déclarer qu'entre ces deux dates (une ligne par saison dans le Sheet).
 const DATES = {
@@ -1202,7 +1208,7 @@ const SEMIS = {
     [ACTION_REFERENT, 3, "Devenir bénévole référent·e et valider les hauts faits des autres"]
   ].map(function (a) {
     const d = DATES[a[0]] || ['', ''];
-    return [a[0], a[1], a[1], a[2], 'oui', a[3] || '', a[4] || '', d[0], d[1], BINOMES[a[0]] || '', TITRES_EN[a[0]] || '', LIENS_EN[a[4]] || '', REJOUABLES[a[0]] || ''];
+    return [a[0], a[1], a[1], a[2], 'oui', a[3] || '', a[4] || '', d[0], d[1], BINOMES[a[0]] || '', TITRES_EN[a[0]] || '', LIENS_EN[a[4]] || '', REJOUABLES[a[0]] === 'non' || DATES[a[0]] ? '' : REJOUABLES[a[0]] || 'mois'];
   }),
   parcours: [
     ["Accueil", "gateau", "accueil", "recruter"],
@@ -1264,7 +1270,7 @@ const SEMIS = {
     ['niveau1', 'Facile & Fun'], ['niveau2', 'Intermédiaire & Challenges'], ['niveau3', 'Hardcore & Ultimate'],
     ['niveau1_en', 'Easy & Fun'], ['niveau2_en', 'Intermediate & Challenges'], ['niveau3_en', 'Hardcore & Ultimate'],
     ['objectif_points', 300], ['objectif_titre', 'Objectif collectif de la saison'],
-    ['mur_photo', 'mur.jpg'], ['mur_photo_cadre', '17 42 61 33'],
+    ['mur_photo', 'mur.jpg'], ['mur_photo_cadre', ''],
     ['mur_titre', 'Le mur qui nous sépare de la paix'], ['mur_titre_en', 'The wall between us and peace'],
     ['mur_mot', 'Paix'], ['mur_mot_en', 'Peace'],
     ['inscription', 'ouverte'],

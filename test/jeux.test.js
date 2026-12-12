@@ -30,7 +30,7 @@ ok('installation : récompenses, mur, saison, chantiers masqués, grille de bing
   const c = A('config').config;
   assert.deepStrictEqual(c.recompenses.map(r => r.seuil), [100, 300, 600, 1000]); assert.strictEqual(c.objectif.points, 1000);
   assert(/T-shirt Concordia \?$/.test(c.recompenses[1].texte) && /Weekend VAN/.test(c.recompenses[3].texte));
-  assert.deepStrictEqual(c.mur, { titre: 'Le mur qui nous sépare de la paix', mot: 'Paix', photo: 'mur.jpg', cadre: [17, 42, 61, 33] });
+  assert.deepStrictEqual(c.mur, { titre: 'Le mur qui nous sépare de la paix', mot: 'Paix', photo: 'mur.jpg', cadre: [] });
   assert(/^\d{4}-09-01$/.test(c.saison.debut) && /^\d{4}-\d{4}$/.test(c.saison.nom) && c.saison.debut <= iso(new Date()));
   assert.strictEqual(c.chantiers.length, 5);
   const sm = c.chantiers.find(x => x.id === 'saintmaximin');
@@ -221,5 +221,13 @@ ok('événements : affichés sur le site, rappelés une fois par e-mail aux pers
   const envois = g.mails.slice(debut).map(m => m.to + ' ' + m.subject).sort();
   assert(/^ines@example.org Bientôt : Assemblée/.test(envois[0]) && /^ines@example.org Bientôt : Galette/.test(envois[1]) && /^sacha@example.org Bientôt : Assemblée/.test(envois[2]), envois.join(' | '));
   assert.strictEqual(g.envoyerRappels(), 0, 'un seul rappel par événement');
+});
+ok('grands rendez-vous : une fois par saison, et chaque saison rapporte ses points', () => {
+  const j = inscrire('ag@exemple.org', 'Fidele', 'Île-de-France'); const a = A('config', {}).config.actions;
+  assert.strictEqual(a.find(x => x.id === 'ag').rejouable, 'saison'); assert.strictEqual(a.find(x => x.id === 'halloween').rejouable, ''); assert.strictEqual(a.find(x => x.id === 'referent').rejouable, ''); assert.strictEqual(a.find(x => x.id === 'adherer').rejouable, 'mois');
+  const id = valide(j, 'ag'); const pts = A('etat', { jeton: j }).points;
+  assert.strictEqual(A('declarer', { jeton: j, action: 'ag' }).ok, false, 'déjà validé cette saison');
+  ligne('Hauts faits', 'id', id)[col('Hauts faits', 'decide_le')] = iso(jour(-400));
+  valide(j, 'ag'); const e = A('etat', { jeton: j }); assert.strictEqual(e.miens.ag.fois, 2); assert.strictEqual(e.points, 2 * pts);
 });
 console.log(`\n${n} groupes de tests réussis`);

@@ -48,6 +48,8 @@ Dans le dépôt : **Settings > Pages > Deploy from a branch**, branche `main`, d
   rapporte ses points et coche une étape du tour de France). Une seule demande en cours à la fois.
   `mois` : le défi se refait une fois par mois ; les points ne comptent que la première fois, la persévérance
   débloque des badges (3, 5 et 10 mois).
+  `saison` : pour les grands rendez-vous (AG, RMC), une fois par saison, et chaque année de participation rapporte
+  ses points. Vide : le défi ne se fait qu'une fois (défis de fête datés, « devenir référent·e »).
 - **Événements** (onglet créé tout seul) : `titre`, `date`, `antenne` (vide = national), `lien`, `titre_en`. Les
   événements des trois prochains mois s'affichent sur le site. Pour les rappels par e-mail (une semaine avant, aux
   personnes qui ont coché la case dans leur profil), lancer une fois la fonction `activerRappels` dans Apps Script.
