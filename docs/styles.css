@@ -369,3 +369,11 @@ img.avatar{object-fit:cover;padding:0}
 .agenda p{margin:8px 0 0}
 .cec{background:var(--blanc);box-shadow:var(--ombre);border-top:8px solid var(--bleu);padding:16px}
 .cec p{margin:0}
+.person{position:relative}
+.person .voir{align-self:flex-end;font-size:.85rem}
+.fiche h4{margin:14px 0 4px;font:800 1rem var(--display);color:var(--violet)}
+.fiche ul{margin:0;padding-left:18px}
+.photos.mini{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.ensemble{background:var(--turquoise);color:var(--violet);padding:8px 12px;margin:0}
+.anecdote{margin:4px 0 0;font-style:italic}
+img.decouverte{display:block;max-width:100%;max-height:220px;margin-top:6px;object-fit:cover}

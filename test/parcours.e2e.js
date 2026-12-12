@@ -159,6 +159,7 @@ assert(/Quête de décembre/.test(await s.locator('.quete .q-nom').innerText()))
     await s.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('hf_config')).forEach(k => localStorage.removeItem(k)));
     await s.click('#tabs a:has-text("Défis")'); await s.reload(); await s.waitForSelector('.agenda'); assert(/Assemblée générale/.test(await s.locator('.agenda').innerText()) && /Événement national/.test(await s.locator('.agenda').innerText())); await shot(s, '10b-agenda');
     await i.click('#tabs a:has-text("Collectif")'); await i.reload(); await i.waitForSelector('.person img.avatar'); assert.strictEqual(await i.locator('[data-act="portrait-retirer"]').count(), 1);
+    await i.click('.person [data-act="fiche"]'); await i.waitForSelector('#sheet .fiche'); assert(/Sacha/.test(await i.locator('#sheet-title').innerText()) && /hauts? faits? validés?/.test(await i.locator('#sheet .fiche').innerText())); await shot(i, '10c-fiche'); await i.click('#sheet [data-act="close"]');
     // 4 quater. Jeux : grille de bingo et carte des chantiers à deviner
     await s.reload(); await s.click('#tabs a:has-text("Jeux")'); await s.waitForSelector('.verrou .voile');
     assert(/Ouverture le 1er mai/.test(await s.locator('.verrou .voile').innerText())); assert.strictEqual(await s.locator('.grille button').count(), 0);   // bingo à venir : visible mais fermé
@@ -174,7 +175,8 @@ assert(/Quête de décembre/.test(await s.locator('.quete .q-nom').innerText()))
     await s.fill('#d-roye', 'Amiens'); await s.click('#ch-roye button[type=submit]'); await s.waitForSelector('#toast.on:has-text("le nombre de lettres")'); assert.strictEqual(await s.locator('#ch-roye .nom').innerText(), '••••');
     await s.fill('#d-roye', 'Lille'); await s.click('#ch-roye button[type=submit]'); await s.waitForSelector('#toast.on:has-text("la première lettre")'); assert.strictEqual(await s.locator('#ch-roye .nom').innerText(), 'R•••');
     await s.fill('#d-saintmaximin', 'saint maximin'); await s.press('#d-saintmaximin', 'Enter'); await s.waitForSelector('#ch-saintmaximin.ok');
-    assert.strictEqual(await s.locator('#ch-saintmaximin .nom').innerText(), 'Saint-Maximin'); assert.strictEqual(await s.locator('.carte .pt.ok').count(), 1);
+    assert.strictEqual(await s.locator('#ch-saintmaximin .nom').innerText(), 'Saint-Maximin'); assert(/1 chantier trouvé par tout Concordia/.test(await s.locator('.ensemble').innerText()) && /Déjà trouvés/.test(await s.locator('.chantiers').innerText()));
+    await s.reload(); await s.waitForSelector('#ch-roye'); assert.strictEqual(await s.locator('#ch-roye .nom').innerText(), 'R•••', 'les indices restent acquis après rechargement'); assert.strictEqual(await s.locator('.carte .pt.ok').count(), 1);
     assert(/1 chantier trouvé sur 5/.test(await s.locator('.chantiers').innerText()));
     await s.evaluate(() => window.scrollTo(0, 0)); await s.waitForTimeout(3800); await shot(s, '9-jeux-bingo'); await s.locator('.chantiers').scrollIntoViewIfNeeded(); await shot(s, '9b-jeux-chantiers');
     await i.click('#tabs a:has-text("Jeux")'); await i.waitForSelector('.carte'); await shot(i, '9c-jeux-ordinateur');
@@ -220,7 +222,11 @@ assert(/Quête de décembre/.test(await s.locator('.quete .q-nom').innerText()))
     await en.fill('#l-pseudo', 'Noa'); await en.selectOption('#l-antenne', 'PACA'); await en.fill('#l-nmdp', 'marelle-2026!'); await en.uncheck('#l-visible'); await en.click('#f-nouveau button[type=submit]');
     await en.waitForSelector('#sheet[open]:has-text("Partage tes meilleurs moments")'); await en.waitForTimeout(3800); await shot(en, '13-profil-public');
     await en.click('[data-act="profil-public"]'); await en.waitForSelector('#toast.on:has-text("maintenant public")');
-    await en.click('#tabs a:has-text("Profil")'); assert(await en.isChecked('#p-visible')); await en.reload(); await en.waitForSelector('.who'); assert.strictEqual(await en.locator('#sheet[open]').count(), 0);
+    await en.click('#tabs a:has-text("Profil")'); assert(await en.isChecked('#p-visible')); await en.reload(); await en.waitForSelector('.who');
+    // à la place, une fois par mois : le rappel d'aller applaudir les photos
+    await en.waitForSelector('#sheet[open]:has-text("N\'oublie pas de voter")'); assert(!/Partage tes meilleurs moments/.test(await en.locator('#sheet').innerText())); await shot(en, '13b-rappel-vote');
+    await en.click('#sheet a[href="#photos"]'); await en.waitForSelector('.photos img'); assert.strictEqual(await en.locator('#sheet[open]').count(), 0);
+    await en.reload(); await en.waitForSelector('.photos img'); await en.waitForTimeout(1500); assert.strictEqual(await en.locator('#sheet[open]').count(), 0, 'une seule fois par mois');
     await s.click('#tabs a:has-text("Profil")'); await s.waitForSelector('[data-act="logout"]');
     // 5. Déconnexion, mauvais mot de passe, puis reconnexion par pseudo + mot de passe
     await s.click('[data-act="logout"]'); await s.waitForSelector('#f-entrer'); await shot(s, '6-connexion');

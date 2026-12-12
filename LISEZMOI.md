@@ -56,6 +56,10 @@ Dans le dépôt : **Settings > Pages > Deploy from a branch**, branche `main`, d
 - **Réglages > mur_photo** : la photo révélée derrière le mur (`mur.jpg`, à déposer dans `docs/`, ou une adresse
   https). **mur_photo_cadre** : la partie à montrer, en % (gauche, haut, largeur, hauteur). Sans photo, le mur
   garde son mot.
+- **Chantiers > anecdote, anecdote_en, photo** : la récompense affichée une fois le chantier trouvé (une phrase,
+  et une adresse https d'image). Chaque jour, chacun·e reçoit cinq chantiers à deviner parmi ceux qui lui restent.
+- **Vitesse** : le catalogue est gardé dix minutes en mémoire côté Google. Une modification du Sheet (défis,
+  événements, réglages…) peut donc mettre jusqu'à dix minutes à apparaître sur le site.
 - **Qui valide** : le rôle `salarié·e` valide pour toutes les antennes ; les autres référent·es valident les
   demandes de leur antenne et les défis réalisés chez elle.
 - **Parcours > regle** : vide en général. `tous` pour un parcours de saison dont il faut valider chaque défi

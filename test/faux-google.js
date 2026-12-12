@@ -46,7 +46,7 @@ function creer() {
     files[id] = f; return f;
   }
   const partage = Folder('Drive partagé Concordia', null);
-  const cache = new Map(), props = {}, mails = [];
+  const cache = new Map(), props = {}, mails = [], reglages = { cacheConfig: false };
   const env = {
     console, JSON, Math, Date, Object, Array, String, Number, parseInt, Error, RegExp,
     SpreadsheetApp: { getActiveSpreadsheet: () => ss, getUi: () => ({}),
@@ -63,7 +63,7 @@ function creer() {
       computeHmacSha256Signature: (v, k) => { if (!Array.isArray(v) || !Array.isArray(k)) throw new Error('octets attendus');
         return Array.from(crypto.createHmac('sha256', Buffer.from(k.map(b => (b + 256) % 256))).update(Buffer.from(v.map(b => (b + 256) % 256))).digest()).map(b => b > 127 ? b - 256 : b); },
       formatDate: (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` },
-    CacheService: { getScriptCache: () => ({ get: k => cache.has(k) ? cache.get(k) : null, put: (k, v) => { cache.set(k, v); }, remove: k => { cache.delete(k); } }) },
+    CacheService: { getScriptCache: () => ({ get: k => cache.has(k) ? cache.get(k) : null, put: (k, v) => { if (k.indexOf('cfg:') === 0 && !reglages.cacheConfig) return; cache.set(k, v); }, remove: k => { cache.delete(k); } }) },   // le catalogue n'est gardé en mémoire que si le test le demande
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
     MailApp: { sendEmail: m => { mails.push(m); }, getRemainingDailyQuota: () => 1500 },
@@ -73,6 +73,6 @@ function creer() {
   vm.createContext(env);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps-script/Code.gs'), 'utf8') + '\nthis.__api={doPost,doGet,installer,envoyerRappels};', env);
   const appel = (fn, data = {}) => JSON.parse(env.__api.doPost({ postData: { contents: JSON.stringify({ fn, ...data }) } }).getContent());
-  return { appel, installer: env.__api.installer, envoyerRappels: env.__api.envoyerRappels, sheets, files, mails, cache, props, env, partage };
+  return { appel, installer: env.__api.installer, envoyerRappels: env.__api.envoyerRappels, sheets, files, mails, cache, props, env, partage, reglages };
 }
 module.exports = { creer };
