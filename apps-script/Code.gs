@@ -19,11 +19,11 @@ const COLONNES = {
   actions: ['id', 'niveau', 'points', 'titre', 'actif', 'lien', 'texte_lien', 'debut', 'fin', 'binome', 'titre_en', 'texte_lien_en', 'rejouable'],
   parcours: ['nom'].concat(ETAPES, ['regle', 'nom_en']),
   quetes: ['nom', 'action', 'debut', 'fin', 'bonus', 'nom_en'],
-  evenements: ['titre', 'date', 'antenne', 'lien', 'titre_en', 'rappel_envoye'],
+  evenements: ['titre', 'date', 'antenne', 'lien', 'titre_en', 'rappel_envoye', 'message', 'message_en'],
   paliers: ['seuil', 'nom', 'nom_en'],
   recompenses: ['seuil', 'recompense', 'recompense_en'],
   antennes: ['antenne', 'delegation', 'lat', 'lon'],
-  chantiers: ['id', 'antenne', 'nom', 'lieu', 'lat', 'lon', 'indice', 'autres_reponses', 'indice_en'],
+  chantiers: ['id', 'antenne', 'nom', 'lieu', 'lat', 'lon', 'indice', 'autres_reponses', 'indice_en', 'anecdote', 'anecdote_en', 'photo'],
   reglages: ['cle', 'valeur'],
   benevoles: ['email', 'pseudo', 'antenne', 'role', 'visible', 'favoris', 'inscrit_le', 'mot_de_passe', 'parrain', 'photo', 'rappels'],
   hautsfaits: ['id', 'date', 'email', 'pseudo', 'antenne', 'action', 'titre', 'points', 'statut', 'note', 'photo',
@@ -39,6 +39,8 @@ const STATUT = { attente: 'en attente', valide: 'validé', preciser: 'à précis
 const DOSSIERS = { attente: 'En attente', reutilisables: 'Validées, réutilisables', preuves: 'Validées, preuve seulement' };
 const PREFIXE_IMAGE = 'data:image/jpeg;base64,';
 const PORTRAIT_MAX = 30000;        // caractères : la photo de profil est une petite image, rangée dans le Sheet
+const CACHE_CONFIG = 600;           // secondes pendant lesquelles le catalogue reste en mémoire
+const CHANTIERS_PAR_JOUR = 5;       // chantiers à deviner proposés chaque jour à chacun·e
 const RAPPEL_JOURS = 7;             // un événement est rappelé par e-mail une semaine avant
 const POIDS_MAX_PHOTO = 3500000;   // octets ; au-delà, on montre l'aperçu
 const ACTION_REFERENT = 'referent';
@@ -87,7 +89,15 @@ function refus(message, code) { const x = new Error(message); x.refus = true; x.
 /* ================= Les demandes du site ================= */
 
 const API = {
-  config: function () { return { config: laConfig() }; },
+  // Catalogue, et dans le même appel le carnet de la personne si elle est connectée : un seul aller-retour au démarrage.
+  config: function (req) {
+    const rep = { config: configRapide() };
+    if (S(req && req.jeton)) {
+      try { Object.assign(rep, etatDe(utilisateur(req)), { connecte: true }); }
+      catch (x) { if (!(x && x.refus)) throw x; rep.connecte = false; }
+    }
+    return rep;
+  },
 
   demanderCode: function (req) {
     const email = courriel(req.email);
@@ -293,6 +303,29 @@ const API = {
     });
   },
 
+  // La fiche d'un·e autre bénévole : seulement si son profil est visible (ou si c'est le mien).
+  profilDe: function (req) {
+    const b = utilisateur(req);
+    const x = parPseudo(req.pseudo);
+    if (!x || (!estOui(x.visible) && x.email !== b.email)) throw refus("Ce profil n'est pas public.");
+    const vig = indexVignettes(), a = lire('antennes').find(function (y) { return S(y.antenne) === S(x.antenne); });
+    const valides = lire('hautsfaits').filter(function (h) { return h.email === x.email && h.statut === STATUT.valide; })
+      .sort(function (p, q) { return S(q.decide_le).localeCompare(S(p.decide_le)); });
+    const lieux = [];
+    valides.forEach(function (h) { if (S(h.lieu) && lieux.indexOf(S(h.lieu)) < 0) lieux.push(S(h.lieu)); });
+    return {
+      profil: {
+        pseudo: S(x.pseudo), antenne: S(x.antenne), delegation: a ? S(a.delegation) : '', photo: portrait(x), inscritLe: S(x.inscrit_le),
+        points: valides.reduce(function (n, h) { return n + (Number(h.points) || 0); }, 0), favoris: liste(x.favoris), lieux: lieux,
+        faits: valides.slice(0, 60).map(function (h) { return { action: S(h.action), titre: S(h.titre), date: S(h.decide_le) || S(h.date), lieu: S(h.lieu) }; }),
+        nombre: valides.length,
+        photos: valides.filter(function (h) { return estOui(h.reutilisable) && h.photo && vig[S(h.id)]; }).slice(0, 9)
+          .map(function (h) { return { id: S(h.id), action: S(h.action), titre: S(h.titre), image: vig[S(h.id)] }; }),
+        chantiers: lire('trouvailles').filter(function (t) { return t.email === x.email && S(t.date); }).length
+      }
+    };
+  },
+
   // Photo de profil : une petite image carrée, préparée par le site. Vide = on la retire.
   photoProfil: function (req) {
     const b = utilisateur(req);
@@ -419,7 +452,10 @@ const API = {
     if (!c) throw refus("Ce chantier n'est plus dans la grille.");
     const juste = c.reponses.indexOf(proposition) >= 0;
     return verrou(function () {
-      const ligne = lire('trouvailles').find(function (t) { return t.email === b.email && S(t.chantier) === id; });
+      const miennes = lire('trouvailles').filter(function (t) { return t.email === b.email; });
+      const ligne = miennes.find(function (t) { return S(t.chantier) === id; });
+      const trouves = {}; miennes.forEach(function (t) { if (S(t.date)) trouves[S(t.chantier)] = true; });
+      if (!trouves[id] && chantiersDuJour(lesChantiers(), trouves).indexOf(id) < 0) throw refus("Ce chantier n'est pas dans ta sélection du jour. Reviens demain !");
       if (!juste) {                                                      // les indices arrivent au fil des essais
         if (ligne && S(ligne.date)) return { juste: false };
         const essais = (ligne ? Number(ligne.essais) || 0 : 0) + 1;
@@ -516,6 +552,15 @@ const API = {
 
 /* ================= Règles et calculs ================= */
 
+// Le catalogue change rarement : on le garde quelques minutes en mémoire pour ne pas relire dix onglets à chaque visite.
+// Une modification du Sheet apparaît donc sur le site au bout de dix minutes au plus.
+function configRapide() {
+  const cache = CacheService.getScriptCache(), cle = 'cfg:8:' + LANGUE;
+  try { const garde = cache.get(cle); if (garde) return JSON.parse(garde); } catch (x) { /* cache illisible : on relit le Sheet */ }
+  const cfg = laConfig();
+  try { cache.put(cle, JSON.stringify(cfg), CACHE_CONFIG); } catch (x) { /* trop gros pour le cache : tant pis */ }
+  return cfg;
+}
 function laConfig() {
   const en = LANGUE === 'en';
   const tr = function (o, c) { return (en && S(o[c + '_en'])) || S(o[c]); };      // colonne « …_en » si elle est remplie
@@ -536,7 +581,7 @@ function laConfig() {
         binome: regleBinome(a.binome), rejouable: regleRejouable(a.rejouable)
       };
     }),
-    evenements: evenementsAVenir().map(function (e) { return { titre: en ? e.titreEn || e.titre : e.titre, date: e.date, antenne: e.antenne, lien: e.lien }; }),
+    evenements: evenementsAVenir().map(function (e) { return { titre: en ? e.titreEn || e.titre : e.titre, date: e.date, antenne: e.antenne, lien: e.lien, message: en ? e.messageEn || e.message : e.message }; }),
     quetes: quetesActives().map(function (q) { return { nom: en ? q.nomEn || q.nom : q.nom, action: q.action, debut: q.debut, fin: q.fin, bonus: q.bonus }; }),
     parcours: lire('parcours').filter(function (p) { return S(p.nom); }).map(function (p) {
       return {
@@ -626,12 +671,22 @@ function etatDe(b) {
   }).length;
   const trouves = {}, pistes = {};
   const chantiers = lesChantiers();
+  // Compteur collectif du jeu : chantiers trouvés par tout le monde, et personnes ayant complété la grille d'une antenne.
+  const jeu = { trouves: 0, complets: {} }, parAntenne = {}, parPersonne = {};
+  chantiers.forEach(function (c) { parAntenne[c.antenne] = (parAntenne[c.antenne] || 0) + 1; });
   if (chantiers.length) lire('trouvailles').forEach(function (t) {
-    const c = t.email === b.email && chantiers.find(function (x) { return x.id === S(t.chantier); });
+    const c = chantiers.find(function (x) { return x.id === S(t.chantier); });
     if (!c) return;
-    if (S(t.date)) trouves[c.id] = { nom: c.nom, lieu: c.lieu };
+    if (S(t.date)) {
+      jeu.trouves++;
+      const k = t.email + '|' + c.antenne; parPersonne[k] = (parPersonne[k] || 0) + 1;
+      if (parPersonne[k] === parAntenne[c.antenne]) jeu.complets[c.antenne] = (jeu.complets[c.antenne] || 0) + 1;
+    }
+    if (t.email !== b.email) return;
+    if (S(t.date)) trouves[c.id] = { nom: c.nom, lieu: c.lieu, anecdote: LANGUE === 'en' ? c.anecdoteEn || c.anecdote : c.anecdote, photo: c.photo };
     else pistes[c.id] = { essais: Number(t.essais) || 0, masque: masqueDe(c.nom, Number(t.essais) || 0) };
   });
+  const duJour = chantiersDuJour(chantiers, trouves);
   return {
     moi: {
       pseudo: S(b.pseudo), antenne: S(b.antenne), delegation: a ? S(a.delegation) : '',
@@ -640,7 +695,7 @@ function etatDe(b) {
       photo: portrait(b), rappels: estOui(b.rappels), national: estSalarie(b)
     },
     miens: miens, points: points, aValider: estReferent(b) ? enAttente : 0,
-    invitations: invitations, binomes: binomes, photosDuMois: photosDuMois, aApplaudir: aApplaudir, trouves: trouves, pistes: pistes,
+    invitations: invitations, binomes: binomes, photosDuMois: photosDuMois, aApplaudir: aApplaudir, trouves: trouves, pistes: pistes, duJour: duJour, jeu: jeu,
     // Parrainage : compte dès le premier haut fait validé de la personne accueillie.
     filleuls: ben.filter(function (x) { return x.parrain === b.email && aValide[x.email]; }).length,
     parraine: !!(S(b.parrain) && aValide[b.email])
@@ -740,7 +795,8 @@ function quetesActives() {
 function evenementsAVenir() {
   const jourJ = aujourdhui(), limite = jour(new Date(Date.now() + 92 * 86400000));
   return lire('evenements').map(function (e) {
-    return { titre: S(e.titre).slice(0, 120), titreEn: S(e.titre_en).slice(0, 120), date: dateDe(e.date), antenne: S(e.antenne), lien: lienSur(e.lien), envoye: S(e.rappel_envoye), _ligne: e._ligne };
+    return { titre: S(e.titre).slice(0, 120), titreEn: S(e.titre_en).slice(0, 120), date: dateDe(e.date), antenne: S(e.antenne), lien: lienSur(e.lien), envoye: S(e.rappel_envoye), _ligne: e._ligne,
+      message: S(e.message).slice(0, 500), messageEn: S(e.message_en).slice(0, 500) };
   }).filter(function (e) { return e.titre && e.date >= jourJ && e.date <= limite; })
     .sort(function (x, y) { return x.date.localeCompare(y.date); });
 }
@@ -768,6 +824,7 @@ function envoyerRappels() {
         to: S(x.email), name: "La marelle de l'engagement (Concordia)",
         subject: 'Bientôt : ' + e.titre + ' (' + quand + ')',
         body: 'Bonjour ' + S(x.pseudo) + ',\n\n' + e.titre + ', c\'est le ' + quand + (e.antenne ? ", dans l'antenne " + e.antenne : '') + '.\n' +
+          (e.message ? '\n' + e.message + '\n\n' : '') +
           (e.lien ? 'En savoir plus : ' + e.lien + '\n' : '') +
           "\nPense à ton carnet : c'est peut-être l'occasion de valider un défi !\n\n" +
           'Pour ne plus recevoir ces rappels, décoche la case dans « Mes réglages », sur ton profil.\n\nL\'équipe Concordia'
@@ -818,6 +875,14 @@ function moisPrecedent(m) {
   return p[1] === 1 ? (p[0] - 1) + '-12' : p[0] + '-' + ('0' + (p[1] - 1)).slice(-2);
 }
 // Chantiers du bingo. Le site ne reçoit qu'un indice, une position arrondie et le nom masqué (« S•••••-•••-••••• »).
+// Sélection du jour : l'ordre des chantiers est remélangé chaque jour (le même pour tout le monde) ;
+// chacun·e reçoit les premiers qu'il ou elle n'a pas encore trouvés.
+function chantiersDuJour(chantiers, trouves) {
+  const jourJ = aujourdhui();
+  return chantiers.filter(function (c) { return !trouves[c.id]; })
+    .map(function (c) { return { id: c.id, ordre: hacher(jourJ + '|' + c.id) }; })
+    .sort(function (x, y) { return x.ordre < y.ordre ? -1 : 1; }).slice(0, CHANTIERS_PAR_JOUR).map(function (c) { return c.id; });
+}
 // Indices du jeu des chantiers : rien au départ (seul le département est affiché), le nombre de lettres après
 // un essai raté, la première lettre à partir du deuxième essai raté (donc pour le troisième essai).
 function masqueDe(nom, essais) {
@@ -831,6 +896,7 @@ function lesChantiers() {
     return {
       id: S(c.id), antenne: S(c.antenne), nom: nom, lieu: lieu, indice: S(c.indice).slice(0, 200), indiceEn: S(c.indice_en).slice(0, 200),
       lat: nombre(c.lat, 0.5), lon: nombre(c.lon, 0.5),
+      anecdote: S(c.anecdote).slice(0, 400), anecdoteEn: S(c.anecdote_en).slice(0, 400), photo: /^https:\/\//i.test(lienSur(c.photo)) ? lienSur(c.photo) : '',
       reponses: [nom, lieu].concat(S(c.autres_reponses).split(/[;\n]/)).map(cleReponse).filter(Boolean)
     };
   });

@@ -82,10 +82,12 @@ async function api(fn, data) {
 }
 function prendreEtat(j) {
   E = { moi: j.moi, miens: j.miens || {}, points: j.points || 0, aValider: j.aValider || 0, invitations: j.invitations || [], binomes: j.binomes || 0,
-    photosDuMois: j.photosDuMois || 0, trouves: j.trouves || {}, filleuls: j.filleuls || 0, parraine: !!j.parraine };
+    photosDuMois: j.photosDuMois || 0, trouves: j.trouves || {}, filleuls: j.filleuls || 0, parraine: !!j.parraine,
+    aApplaudir: j.aApplaudir || 0, pistes: j.pistes || {}, duJour: j.duJour || null, jeu: j.jeu || null };
   COLL = null;
+  garde.set('hf_etat', JSON.stringify(E));   // pour afficher le carnet tout de suite à la prochaine visite
 }
-function oublier() { jeton = null; E = null; FILE = null; COLL = null; garde.set('hf_jeton', null); login = { etape: 'entrer', email: '', code: '', motif: 'creer' }; }
+function oublier() { garde.set('hf_etat', null); jeton = null; E = null; FILE = null; COLL = null; garde.set('hf_jeton', null); login = { etape: 'entrer', email: '', code: '', motif: 'creer' }; }
 function poserConfig(c) {
   C = Object.assign({ quetes: [], recompenses: [], chantiers: [], grille: null, mur: { titre: '', mot: '' }, saison: { debut: '', nom: '' } }, c);
   A = {}; C.actions.forEach(a => { A[a.id] = a; });
@@ -191,7 +193,7 @@ function rappelerVote() {
 function blocEvenements() {
   const ev = (C.evenements || []).filter(e => !e.antenne || !E || e.antenne === E.moi.antenne).slice(0, 3);
   if (!ev.length) return '';
-  return `<section class="agenda"><h3>${t('À venir')}</h3><ul>${ev.map(e => `<li><b class="num">${jourMois(e.date)}</b><span>${/^https:/.test(e.lien || '') ? `<a href="${esc(e.lien)}" target="_blank" rel="noopener">${esc(e.titre)}</a>` : esc(e.titre)} <span class="muted small">· ${e.antenne ? t('Antenne {0}', esc(e.antenne)) : t('Événement national')}</span></span></li>`).join('')}</ul>
+  return `<section class="agenda"><h3>${t('À venir')}</h3><ul>${ev.map(e => `<li><b class="num">${jourMois(e.date)}</b><span>${/^https:/.test(e.lien || '') ? `<a href="${esc(e.lien)}" target="_blank" rel="noopener">${esc(e.titre)}</a>` : esc(e.titre)} <span class="muted small">· ${e.antenne ? t('Antenne {0}', esc(e.antenne)) : t('Événement national')}</span>${e.message ? `<span class="mot-ev">${esc(e.message)}</span>` : ''}</span></li>`).join('')}</ul>
     ${E && !E.moi.rappels ? `<p class="small"><a href="#profil">${t('Recevoir un rappel par e-mail une semaine avant')}</a></p>` : ''}</section>`;
 }
 const portraitDe = (photo, pseudo, cls) => (photo ? `<img class="avatar ${cls || ''}" src="${esc(photo)}" alt="">` : `<div class="avatar ${cls || ''}" aria-hidden="true">${esc(pseudo.slice(0, 1).toUpperCase())}</div>`);
@@ -422,17 +424,23 @@ const VIEWS = {
     let html = `<div class="section"><h2>${t('Jeux')}</h2><p class="lead">${t("Deux façons de jouer ensemble : la carte des chantiers à deviner avant la saison, puis le bingo pendant la saison des chantiers.")}</p></div>`;
     if (C.chantiers.length) {
       const num = {}; C.chantiers.forEach((c, i) => { num[c.id] = i + 1; });
-      const trouves = C.chantiers.filter(c => E.trouves[c.id]).length;
-      const antennes = [...new Set(C.chantiers.map(c => c.antenne))];
-      html += `<section class="section chantiers"><h3>${t('Devine les chantiers')} <span class="pill">${t('En test')}</span></h3>
+      const faits = C.chantiers.filter(c => E.trouves[c.id]);
+      const jour = (E.duJour ? C.chantiers.filter(c => E.duJour.includes(c.id)) : C.chantiers).filter(c => !E.trouves[c.id]);
+      const reste = C.chantiers.length - faits.length - jour.length, jeu = E.jeu;
+      html += `<section class="section chantiers"><h3>${t('Devine les chantiers de {0}', Number(String(C.saison.nom || '').split('-')[1]) || new Date().getFullYear())} <span class="pill">${t('En test')}</span></h3>
         <p class="tip">${t("Ce jeu est en test : la liste des chantiers est un essai, et tes retours sont les bienvenus.")}</p>
-        <p class="small muted">${t("Chaque numéro de la carte est un chantier, placé à peu près. Retrouve son nom ou sa commune à partir du département. Les indices arrivent au fil des essais : le nombre de lettres, puis la première lettre.")} <strong class="num">${t('{0} sur {1}', pl(trouves, 'chantier trouvé', 'chantiers trouvés'), C.chantiers.length)}</strong></p>
-        <div class="jeu-carte">${carte(C.chantiers.map(c => ({ lat: c.lat, lon: c.lon, n: num[c.id], cls: E.trouves[c.id] ? 'ok' : '', titre: E.trouves[c.id] ? E.trouves[c.id].nom : masqueDe(c) || t('Chantier {0}', num[c.id]), v: c.id })), t('Carte de France des chantiers à deviner'), 'viser')}
-        <div>${antennes.map(nom => { const liste = C.chantiers.filter(c => c.antenne === nom), n = liste.filter(c => E.trouves[c.id]).length;
-          return `<h4>${t('Antenne {0}', esc(nom))} <span class="num muted">${n} / ${liste.length}</span>${n === liste.length ? ` <span class="pill yes">${t('Grille complète')}</span>` : ''}</h4>
-          <ol class="devinettes">${liste.map(c => { const ok = E.trouves[c.id];
-            return `<li class="${ok ? 'ok' : ''}" id="ch-${esc(c.id)}"><span class="dot num" aria-hidden="true">${num[c.id]}</span><div><p class="nom">${ok ? esc(ok.nom) : esc(masqueDe(c)) || `<span class="muted">${t('Chantier mystère')}</span>`}</p>${c.indice ? `<p class="small muted">${esc(c.indice)}</p>` : ''}${ok ? '' : `<p class="small muted">${indiceSuivant(c)}</p>`}
-              ${ok ? `<span class="pill yes">${t('Trouvé')}</span>` : `<form class="devine" data-id="${esc(c.id)}"><label class="sr" for="d-${esc(c.id)}">${t('Ta réponse pour le chantier {0}', num[c.id])}</label><input type="text" id="d-${esc(c.id)}" maxlength="60" autocomplete="off" autocapitalize="words" placeholder="${t('Nom du chantier ou de la commune')}"><button type="submit" class="btn pri">${t('Vérifier')}</button></form>`}</div></li>`; }).join('')}</ol>`; }).join('')}</div></div></section>`;
+        <p class="small muted">${t("Chaque numéro de la carte est un chantier, placé à peu près. Retrouve son nom ou sa commune à partir du département. Les indices arrivent au fil des essais : le nombre de lettres, puis la première lettre.")} <strong class="num">${t('{0} sur {1}', pl(faits.length, 'chantier trouvé', 'chantiers trouvés'), C.chantiers.length)}</strong></p>
+        ${jeu ? `<p class="ensemble"><strong class="num">${nf(jeu.trouves)}</strong> ${t(jeu.trouves > 1 ? 'chantiers trouvés par tout Concordia' : 'chantier trouvé par tout Concordia')}${Object.keys(jeu.complets || {}).map(n => ` · ${t('Antenne {0}', esc(n))} : ${pl(jeu.complets[n], 'grille complète', 'grilles complètes')}`).join('')}</p>` : ''}
+        <div class="jeu-carte">${carte(jour.concat(faits).map(c => ({ lat: c.lat, lon: c.lon, n: num[c.id], cls: E.trouves[c.id] ? 'ok' : '', titre: E.trouves[c.id] ? E.trouves[c.id].nom : masqueDe(c) || t('Chantier {0}', num[c.id]), v: c.id })), t('Carte de France des chantiers à deviner'), 'viser')}
+        <div><h4>${t('À deviner aujourd\'hui')} <span class="num muted">${jour.length}</span></h4>
+          ${jour.length ? `<ol class="devinettes">${jour.map(c => `<li id="ch-${esc(c.id)}"><span class="dot num" aria-hidden="true">${num[c.id]}</span><div><p class="nom">${esc(masqueDe(c)) || `<span class="muted">${t('Chantier mystère')}</span>`}</p>${c.indice ? `<p class="small muted">${esc(c.indice)}</p>` : ''}<p class="small muted">${indiceSuivant(c)}</p>
+              <form class="devine" data-id="${esc(c.id)}"><label class="sr" for="d-${esc(c.id)}">${t('Ta réponse pour le chantier {0}', num[c.id])}</label><input type="text" id="d-${esc(c.id)}" maxlength="60" autocomplete="off" autocapitalize="words" placeholder="${t('Nom du chantier ou de la commune')}"><button type="submit" class="btn pri">${t('Vérifier')}</button></form></div></li>`).join('')}</ol>`
+            : `<p class="muted">${reste > 0 ? t("Tu as trouvé tous les chantiers du jour. D'autres arrivent demain !") : t('Tu as trouvé tous les chantiers. Bravo !')}</p>`}
+          ${reste > 0 && jour.length ? `<p class="small muted">${t('Cinq chantiers par jour : {0} à venir les prochains jours.', pl(reste, 'autre', 'autres'))}</p>` : ''}
+          ${faits.length ? `<h4>${t('Déjà trouvés')} <span class="num muted">${faits.length}</span></h4><ol class="devinettes">${faits.map(c => { const ok = E.trouves[c.id];
+            return `<li class="ok" id="ch-${esc(c.id)}"><span class="dot num" aria-hidden="true">${num[c.id]}</span><div><p class="nom">${esc(ok.nom)}</p><p class="small muted">${t('Antenne {0}', esc(c.antenne))}${c.indice ? ' · ' + esc(c.indice) : ''}</p>
+              ${ok.anecdote ? `<p class="anecdote">${esc(ok.anecdote)}</p>` : ''}${/^https:/.test(ok.photo || '') ? `<img class="decouverte" src="${esc(ok.photo)}" alt="" loading="lazy">` : ''}</div></li>`; }).join('')}</ol>` : ''}
+        </div></div></section>`;
     }
     if (C.grille) {
       const g = C.grille, b = bingo(), dansLigne = new Set([].concat(...b.lignes));
@@ -542,7 +550,7 @@ const VIEWS = {
     </section>
     <section class="section"><h3>${t('Les bénévoles')}</h3>
       ${c.benevoles.length ? `<div class="people">${c.benevoles.map(b => { const fav = b.favoris.filter(id => A[id]);
-        return `<article class="person">${b.photo ? `${portraitDe(b.photo, b.pseudo, 'mini')}${estReferent() ? `<button type="button" class="link small" data-act="portrait-retirer" data-v="${esc(b.pseudo)}">${t('Retirer cette photo')}</button>` : ''}` : ''}<h3>${esc(b.pseudo)}</h3><p class="small muted">${t('Antenne {0}', esc(b.antenne))}</p><p class="small"><strong class="num">${pl(b.points, 'point')}</strong> · ${esc(C.paliers[palier(b.points)].nom)}</p>${fav.length ? `<ul>${fav.map(id => `<li>${esc(A[id].titre)}</li>`).join('')}</ul>` : ''}</article>`; }).join('')}</div>` : `<p class="muted">${t("Personne n'a encore de haut fait validé.")}</p>`}
+        return `<article class="person"><button type="button" class="link voir" data-act="fiche" data-v="${esc(b.pseudo)}">${t('Voir le profil')}</button>${b.photo ? `${portraitDe(b.photo, b.pseudo, 'mini')}${estReferent() ? `<button type="button" class="link small" data-act="portrait-retirer" data-v="${esc(b.pseudo)}">${t('Retirer cette photo')}</button>` : ''}` : ''}<h3>${esc(b.pseudo)}</h3><p class="small muted">${t('Antenne {0}', esc(b.antenne))}</p><p class="small"><strong class="num">${pl(b.points, 'point')}</strong> · ${esc(C.paliers[palier(b.points)].nom)}</p>${fav.length ? `<ul>${fav.map(id => `<li>${esc(A[id].titre)}</li>`).join('')}</ul>` : ''}</article>`; }).join('')}</div>` : `<p class="muted">${t("Personne n'a encore de haut fait validé.")}</p>`}
     </section>`;
   } },
 
@@ -621,6 +629,21 @@ function openSheet(id, encore) {
       </form>`;
   }
   d.innerHTML = `<div class="sheet l${a.niveau}" data-id="${esc(id)}">${head}${rappel}${aide}${compte}${body}</div>`;
+  if (!d.open) d.showModal();
+}
+// La fiche d'un·e autre bénévole (profil public).
+function ouvrirFiche(p) {
+  const d = $('#sheet'), fav = p.favoris.filter(id => A[id]);
+  d.innerHTML = `<div class="sheet fiche"><div class="head"><div><div class="lvl">${t('Antenne {0}', esc(p.antenne))}${p.delegation ? ' · ' + esc(p.delegation) : ''}</div><h3 id="sheet-title">${esc(p.pseudo)}</h3></div><button type="button" class="x" data-act="close" aria-label="${t('Fermer')}">×</button></div>
+    <div class="who">${portraitDe(p.photo, p.pseudo)}<div><p><strong class="num">${pl(p.points, 'point')}</strong> · ${esc(C.paliers[palier(p.points)].nom)}</p>
+      <p class="small muted">${pl(p.nombre, 'haut fait validé', 'hauts faits validés')} · ${pl(p.lieux.length, 'antenne visitée', 'antennes visitées')}${p.chantiers ? ' · ' + pl(p.chantiers, 'chantier trouvé', 'chantiers trouvés') : ''}</p>
+      ${p.inscritLe ? `<p class="small muted">${t('Dans le carnet depuis le {0}', fmtLong(p.inscritLe))}</p>` : ''}</div></div>
+    ${fav.length ? `<h4>${t('Ses hauts faits favoris')}</h4><ul>${fav.map(id => `<li>${esc(A[id].titre)}</li>`).join('')}</ul>` : ''}
+    ${p.photos.length ? `<h4>${t('Ses photos')}</h4><div class="photos mini">${p.photos.map(g => `<figure class="photo">${photoBox((A[g.action] || {}).niveau || 1, g.image, t('Photo de {0}', p.pseudo), g.id, p.pseudo + ' · ' + titreDe(g))}</figure>`).join('')}</div>` : ''}
+    ${p.lieux.length ? `<h4>${t('Son tour de France')}</h4><p class="small">${p.lieux.map(esc).join(', ')}</p>` : ''}
+    ${p.faits.length ? `<h4>${t('Ses derniers hauts faits')}</h4><ol class="fil">${p.faits.slice(0, 12).map(f => { const niv = (A[f.action] || {}).niveau || 1;
+      return `<li class="l${niv}"><span class="dot" aria-hidden="true">${niv}</span><span>${esc(titreDe(f))} <span class="muted">· ${fmt(f.date)}</span></span></li>`; }).join('')}</ol>` : ''}
+    <div class="acts"><button type="button" class="btn" data-act="close">${t('Fermer')}</button></div></div>`;
   if (!d.open) d.showModal();
 }
 function openAsk(hid) {
@@ -712,6 +735,7 @@ document.addEventListener('click', async e => {
       case 'approve': { const x = FILE.find(f => f.id === v); poserFile((await api('decider', { id: v, decision: 'valider' })).file); COLL = null; toast(t('Validé : +{0} pour {1}', pl(x.points, 'point'), x.pseudo)); break; }
       case 'ask': openAsk(v); return;
       case 'encore': openSheet(v, true); return;
+      case 'fiche': ouvrirFiche((await api('profilDe', { pseudo: v })).profil); return;
       case 'portrait': $('#p-photo').click(); return;
       case 'portrait-oter': prendreEtat(await api('photoProfil', { image: '' })); COLL = null; toast(t('Photo retirée')); break;
       case 'portrait-retirer': await api('retirerPortrait', { pseudo: v }); COLL = null; toast(t('Photo retirée')); break;
@@ -829,11 +853,15 @@ async function demarrer() {
   }
   $('#view').innerHTML = `<p class="muted">${t('Chargement…')}</p>`;
   garde.set('hf_config', null);      // ancien nom du catalogue gardé en mémoire
-  try { const c = JSON.parse(garde.get('hf_config_' + LANG) || 'null'); if (c && c.actions) { poserConfig(c); if (!jeton) render(); } } catch (_) {}
+  // Affichage immédiat avec ce qu'on connaît déjà (catalogue et carnet de la dernière visite), puis mise à jour en un seul appel.
+  try { const c = JSON.parse(garde.get('hf_config_' + LANG) || 'null'); if (c && c.actions) { poserConfig(c);
+    const e = jeton ? JSON.parse(garde.get('hf_etat') || 'null') : null; if (e && e.moi) E = e; if (!jeton || E) render(); } } catch (_) {}
   try {
-    const [cfg, et] = await Promise.all([api('config'), jeton ? api('etat').catch(() => null) : null]);
+    const cfg = await api('config');
     poserConfig(cfg.config); garde.set('hf_config_' + LANG, JSON.stringify(cfg.config));
-    if (et) prendreEtat(et);
+    if (cfg.moi) prendreEtat(cfg);
+    else if (jeton && cfg.connecte === false) oublier();
+    else if (jeton) { const et = await api('etat').catch(() => null); if (et) prendreEtat(et); }   // ancien serveur : deux appels
   } catch (x) {
     if (!C) { $('#view').innerHTML = `<div class="notice"><h2>${t('Le carnet ne répond pas')}</h2><p>${esc(x.message)}</p><button type="button" class="btn pri" onclick="location.reload()">${t('Réessayer')}</button></div>`; return; }
     toast(x.message);

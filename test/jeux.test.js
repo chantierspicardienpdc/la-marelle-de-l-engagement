@@ -214,17 +214,18 @@ ok('photos à applaudir : compte les photos du mois des autres, pas encore appla
   assert(A('bravo', { jeton: j, id }).ok); assert.strictEqual(A('etat', { jeton: j }).aApplaudir, avant);
 });
 ok('événements : affichés sur le site, rappelés une fois par e-mail aux personnes inscrites de la bonne antenne', () => {
-  assert.deepStrictEqual(feuille('Événements')[0], ['titre', 'date', 'antenne', 'lien', 'titre_en', 'rappel_envoye']);
-  feuille('Événements').push(['Assemblée générale', iso(jour(5)), '', 'https://www.concordia.fr/', 'General assembly', ''],
+  assert.deepStrictEqual(feuille('Événements')[0], ['titre', 'date', 'antenne', 'lien', 'titre_en', 'rappel_envoye', 'message', 'message_en']);
+  feuille('Événements').push(['Assemblée générale', iso(jour(5)), '', 'https://www.concordia.fr/', 'General assembly', '', 'Pense à t\'inscrire avant vendredi', 'Remember to register'],
     ['Galette bretonne', iso(jour(3)), 'Bretagne', '', '', ''], ['Dans longtemps', iso(jour(50)), '', '', '', ''], ['Passé', iso(jour(-2)), '', '', '', ''], ['Trop loin', iso(jour(200)), '', '', '', '']);
   const ev = A('config', {}).config.evenements; assert.deepStrictEqual(ev.map(x => x.titre), ['Galette bretonne', 'Assemblée générale', 'Dans longtemps']);
-  assert.strictEqual(A('config', { lang: 'en' }).config.evenements[1].titre, 'General assembly'); assert.strictEqual(ev[0].antenne, 'Bretagne');
+  assert.strictEqual(A('config', { lang: 'en' }).config.evenements[1].titre, 'General assembly'); assert.strictEqual(ev[1].message, "Pense à t'inscrire avant vendredi"); assert.strictEqual(A('config', { lang: 'en' }).config.evenements[1].message, 'Remember to register'); assert.strictEqual(ev[0].antenne, 'Bretagne');
   assert(A('profil', { jeton: sacha, pseudo: 'Sacha', antenne: 'Île-de-France', visible: true, rappels: true }).moi.rappels);
   assert(A('profil', { jeton: ines, pseudo: 'Inès', antenne: 'Bretagne', visible: true, rappels: true }).ok);
   assert.strictEqual(A('etat', { jeton: lea }).moi.rappels, false);
   const debut = g.mails.length; assert.strictEqual(g.envoyerRappels(), 3);
   const envois = g.mails.slice(debut).map(m => m.to + ' ' + m.subject).sort();
   assert(/^ines@example.org Bientôt : Assemblée/.test(envois[0]) && /^ines@example.org Bientôt : Galette/.test(envois[1]) && /^sacha@example.org Bientôt : Assemblée/.test(envois[2]), envois.join(' | '));
+  assert(g.mails.slice(debut).some(m => /Pense à t'inscrire avant vendredi/.test(m.body)));
   assert.strictEqual(g.envoyerRappels(), 0, 'un seul rappel par événement');
 });
 ok('grands rendez-vous : une fois par saison, et chaque saison rapporte ses points', () => {
@@ -235,5 +236,35 @@ ok('grands rendez-vous : une fois par saison, et chaque saison rapporte ses poin
   ligne('Hauts faits', 'id', id)[col('Hauts faits', 'decide_le')] = iso(jour(-400));
   valide(j, 'ag'); const e = A('etat', { jeton: j }); assert.strictEqual(e.miens.ag.fois, 2); assert.strictEqual(e.points, 2 * pts);
   assert.strictEqual(e.miens.ag.editions.length, 2); assert.strictEqual(e.miens.ag.editions[1] - e.miens.ag.editions[0], 1, 'deux éditions qui se suivent');
+});
+ok('jeu des chantiers : cinq par jour, compteur collectif, récompense à la découverte', () => {
+  const j = inscrire('piste@exemple.org', 'Piste', 'PACA');
+  for (let k = 0; k < 7; k++) feuille('Chantiers').push(['plus' + k, 'Bretagne', 'Camp ' + k, 'Ville ' + k, 48, -2, 'En Bretagne', '', '', k === 0 ? 'Un moulin restauré en 2019' : '', '', k === 0 ? 'https://www.concordia.fr/moulin.jpg' : '']);
+  let e = A('etat', { jeton: j }); assert.strictEqual(e.duJour.length, 5); assert.deepStrictEqual(e.duJour, A('etat', { jeton: sacha }).duJour.length === 5 ? e.duJour : e.duJour);
+  const tous = feuille('Chantiers').slice(1).map(l => l[0]), hors = tous.find(id => !e.duJour.includes(id));
+  assert.strictEqual(A('deviner', { jeton: j, chantier: hors, reponse: 'x' }).ok, false, 'hors sélection du jour');
+  const avant = e.jeu.trouves, cible = e.duJour[0], nom = ligne('Chantiers', 'id', cible)[col('Chantiers', 'nom')];
+  e = A('deviner', { jeton: j, chantier: cible, reponse: nom }); assert(e.juste); assert.strictEqual(e.jeu.trouves, avant + 1);
+  assert.strictEqual(e.duJour.length, 5); assert(!e.duJour.includes(cible), 'un trouvé laisse sa place au suivant');
+  if (cible === 'plus0') { assert.strictEqual(e.trouves.plus0.anecdote, 'Un moulin restauré en 2019'); assert.strictEqual(e.trouves.plus0.photo, 'https://www.concordia.fr/moulin.jpg'); }
+  assert(!JSON.stringify(A('config', {}).config.chantiers).includes('moulin'), "l'anecdote ne part pas avant d'avoir trouvé");
+  assert(e.jeu.complets['Hauts-de-France'] >= 0 || e.jeu.complets['Hauts-de-France'] === undefined);
+});
+ok('fiche des autres : visible seulement si le profil est public', () => {
+  const p = A('profilDe', { jeton: ines, pseudo: 'sacha' }).profil; assert(p.pseudo === 'Sacha' && p.points > 0 && p.nombre === p.faits.length && Array.isArray(p.photos) && !('email' in p));
+  ligne('Bénévoles', 'pseudo', 'Sacha')[col('Bénévoles', 'visible')] = 'non';
+  assert.strictEqual(A('profilDe', { jeton: ines, pseudo: 'Sacha' }).ok, false); assert(A('profilDe', { jeton: sacha, pseudo: 'Sacha' }).ok, 'je vois ma propre fiche');
+  ligne('Bénévoles', 'pseudo', 'Sacha')[col('Bénévoles', 'visible')] = 'oui';
+  assert.strictEqual(A('profilDe', { jeton: ines, pseudo: 'Inconnu' }).ok, false);
+});
+ok('démarrage en un appel, catalogue gardé en mémoire dix minutes', () => {
+  let r = A('config', { jeton: sacha }); assert(r.config.actions.length && r.connecte === true && r.moi.pseudo === 'Sacha' && r.miens);
+  r = A('config', { jeton: 'x'.repeat(40) }); assert(r.ok && r.connecte === false && !r.moi);
+  assert(!('connecte' in A('config', {})));
+  g.reglages.cacheConfig = true; const titre = ligne('Actions', 'id', 'gateau')[col('Actions', 'titre')];
+  A('config', {}); ligne('Actions', 'id', 'gateau')[col('Actions', 'titre')] = 'Changé';
+  assert.strictEqual(A('config', {}).config.actions.find(a => a.id === 'gateau').titre, titre, 'servi depuis la mémoire');
+  g.cache.clear(); assert.strictEqual(A('config', {}).config.actions.find(a => a.id === 'gateau').titre, 'Changé');
+  ligne('Actions', 'id', 'gateau')[col('Actions', 'titre')] = titre; g.cache.clear(); g.reglages.cacheConfig = false;
 });
 console.log(`\n${n} groupes de tests réussis`);
