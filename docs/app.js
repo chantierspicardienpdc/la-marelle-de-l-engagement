@@ -54,6 +54,7 @@ let A = {};              // actions par identifiant
 let E = null;            // mon état : moi, miens, points, aValider, invitations…
 let jeton = garde.get('hf_jeton');
 let FILE = null, COLL = null;
+let collPerime = false;  // la page collective déjà chargée reste affichée pendant qu'on la rafraîchit
 let MURIMG = null;       // photo révélée derrière le mur, une fois chargée
 let filtreFile = '';     // validation : antenne choisie par l'équipe salariée
 const VIG = {};          // vignettes déjà chargées
@@ -84,7 +85,7 @@ function prendreEtat(j) {
   E = { moi: j.moi, miens: j.miens || {}, points: j.points || 0, aValider: j.aValider || 0, invitations: j.invitations || [], binomes: j.binomes || 0,
     photosDuMois: j.photosDuMois || 0, trouves: j.trouves || {}, filleuls: j.filleuls || 0, parraine: !!j.parraine,
     aApplaudir: j.aApplaudir || 0, pistes: j.pistes || {}, duJour: j.duJour || null, jeu: j.jeu || null };
-  COLL = null;
+  collPerime = true;
   garde.set('hf_etat', JSON.stringify(E));   // pour afficher le carnet tout de suite à la prochaine visite
 }
 function oublier() { garde.set('hf_etat', null); jeton = null; E = null; FILE = null; COLL = null; garde.set('hf_jeton', null); login = { etape: 'entrer', email: '', code: '', motif: 'creer' }; }
@@ -458,6 +459,7 @@ const VIEWS = {
 
   photos: { get label() { return t('Photos'); }, prive: true, render() {
     if (!COLL) { charger('collectif', j => { COLL = j.collectif; }); return `<div class="section"><h2>${t('Photothèque')}</h2><p class="muted">${t('Chargement…')}</p></div>`; }
+    rafraichirCollectif();
     const c = COLL, pdm = c.photoDuMois || {};
     return `<div class="section"><h2>${t('Photothèque')}</h2><p class="lead">${t("Les photos des défis, partagées par les bénévoles. Un bravo par photo : la plus applaudie devient la photo du mois.")}</p></div>
     ${pdm.precedent || pdm.courant ? `<section class="section"><h3>${t('Photo du mois')}</h3>
@@ -521,6 +523,7 @@ const VIEWS = {
 
   collectif: { get label() { return t('Collectif'); }, prive: true, render() {
     if (!COLL) { charger('collectif', j => { COLL = j.collectif; }); return `<div class="section"><h2>${t('Tout Concordia')}</h2><p class="muted">${t('Chargement…')}</p></div>`; }
+    rafraichirCollectif();
     const c = COLL, obj = C.objectif;
     const pct = obj.points ? Math.min(100, Math.round(c.points / obj.points * 100)) : 0;
     const antennes = c.antennes || [];
@@ -573,6 +576,7 @@ const VIEWS = {
       </div></article>`; }).join('')}</div>`;
   } }
 };
+function rafraichirCollectif() { if (collPerime) { collPerime = false; charger('collectif', j => { COLL = j.collectif; }); } }
 function poserFile(f) { FILE = f; if (E) E.aValider = f.filter(x => !x.mien).length; }
 function charger(fn, poser) {
   if (charger.encours === fn) return; charger.encours = fn;

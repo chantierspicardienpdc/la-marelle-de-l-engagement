@@ -63,7 +63,7 @@ function creer() {
       computeHmacSha256Signature: (v, k) => { if (!Array.isArray(v) || !Array.isArray(k)) throw new Error('octets attendus');
         return Array.from(crypto.createHmac('sha256', Buffer.from(k.map(b => (b + 256) % 256))).update(Buffer.from(v.map(b => (b + 256) % 256))).digest()).map(b => b > 127 ? b - 256 : b); },
       formatDate: (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` },
-    CacheService: { getScriptCache: () => ({ get: k => cache.has(k) ? cache.get(k) : null, put: (k, v) => { if (k.indexOf('cfg:') === 0 && !reglages.cacheConfig) return; cache.set(k, v); }, remove: k => { cache.delete(k); } }) },   // le catalogue n'est gardé en mémoire que si le test le demande
+    CacheService: { getScriptCache: () => ({ get: k => cache.has(k) ? cache.get(k) : null, put: (k, v) => { if (/^(cfg|tab):/.test(k) && !reglages.cacheConfig) return; cache.set(k, v); }, remove: k => { cache.delete(k); } }) },   // le catalogue n'est gardé en mémoire que si le test le demande
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
     MailApp: { sendEmail: m => { mails.push(m); }, getRemainingDailyQuota: () => 1500 },

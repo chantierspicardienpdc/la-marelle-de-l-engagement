@@ -809,7 +809,7 @@ function activerRappels() {
   ScriptApp.newTrigger('envoyerRappels').timeBased().everyDays(1).atHour(9).create();
 }
 function envoyerRappels() {
-  _lus = {};
+  _lus = {}; oublierOnglet('evenements');   // on écrit dans cet onglet : on le relit pour de bon, numéros de ligne compris
   const dans = jour(new Date(Date.now() + RAPPEL_JOURS * 86400000));
   const aRappeler = evenementsAVenir().filter(function (e) { return !e.envoye && e.date <= dans; });
   if (!aRappeler.length) return 0;
@@ -1014,8 +1014,17 @@ function entetes(k) {
   }
   return _entetes[k];
 }
+// Onglets qui changent rarement : gardés dix minutes en mémoire, pour ne lire dans le Sheet que ce qui bouge
+// (bénévoles, hauts faits, bravos…). Une écriture faite par le site les rafraîchit aussitôt.
+const ONGLETS_STABLES = ['actions', 'parcours', 'paliers', 'antennes', 'reglages', 'chantiers', 'recompenses', 'grilles', 'quetes', 'evenements'];
+function cleOnglet(k) { return 'tab:8:' + k; }
+function oublierOnglet(k) { if (ONGLETS_STABLES.indexOf(k) >= 0) { try { CacheService.getScriptCache().remove(cleOnglet(k)); } catch (x) { /* sans gravité */ } } }
 function lire(k) {
   if (_lus[k]) return _lus[k];
+  const stable = ONGLETS_STABLES.indexOf(k) >= 0;
+  if (stable) {
+    try { const garde = CacheService.getScriptCache().get(cleOnglet(k)); if (garde) { _lus[k] = JSON.parse(garde); return _lus[k]; } } catch (x) { /* on relit le Sheet */ }
+  }
   const valeurs = feuille(k).getDataRange().getValues();
   const tete = (valeurs[0] || []).map(S);
   const cols = COLONNES[k];
@@ -1033,15 +1042,16 @@ function lire(k) {
     if (!vide) lignes.push(o);
   }
   _lus[k] = lignes;
+  if (stable) { try { CacheService.getScriptCache().put(cleOnglet(k), JSON.stringify(lignes), CACHE_CONFIG); } catch (x) { /* trop gros : tant pis */ } }
   return lignes;
 }
-function supprimer(k, ligne) { feuille(k).deleteRow(ligne); _lus[k] = null; }
+function supprimer(k, ligne) { feuille(k).deleteRow(ligne); _lus[k] = null; oublierOnglet(k); }
 function ajouter(k, obj) {
-  _lus[k] = null;
+  _lus[k] = null; oublierOnglet(k);
   feuille(k).appendRow(entetes(k).map(function (c) { return Object.prototype.hasOwnProperty.call(obj, c) ? sur(obj[c]) : ''; }));
 }
 function modifier(k, ligne, obj) {
-  _lus[k] = null;
+  _lus[k] = null; oublierOnglet(k);
   const sh = feuille(k), tete = entetes(k);
   Object.keys(obj).forEach(function (c) {
     const i = tete.indexOf(c);
