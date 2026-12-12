@@ -16,7 +16,7 @@ const ETAPES_MAX = 8;
 const ETAPES = [1, 2, 3, 4, 5, 6, 7, 8].map(function (n) { return 'etape' + n; });
 const CASES = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (n) { return 'case' + n; });   // la grille de bingo : 3 × 3
 const COLONNES = {
-  actions: ['id', 'niveau', 'points', 'titre', 'actif', 'lien', 'texte_lien', 'debut', 'fin', 'binome', 'titre_en', 'texte_lien_en'],
+  actions: ['id', 'niveau', 'points', 'titre', 'actif', 'lien', 'texte_lien', 'debut', 'fin', 'binome', 'titre_en', 'texte_lien_en', 'rejouable'],
   parcours: ['nom'].concat(ETAPES, ['regle', 'nom_en']),
   quetes: ['nom', 'action', 'debut', 'fin', 'bonus', 'nom_en'],
   paliers: ['seuil', 'nom', 'nom_en'],
@@ -203,7 +203,10 @@ const API = {
       const deja = lire('hautsfaits').filter(function (h) {
         return h.email === b.email && S(h.action) === id && h.statut !== STATUT.retire;
       });
-      if (deja.some(function (h) { return h.statut === STATUT.valide; })) throw refus('Tu as déjà validé ce haut fait.');
+      if (regleRejouable(a.rejouable)) {                                 // une fois par antenne : il faut dire laquelle
+        if (!lieu) throw refus('Indique dans quelle antenne tu as réalisé ce défi.');
+        if (deja.some(function (h) { return h.statut === STATUT.valide && S(h.lieu) === lieu; })) throw refus('Tu as déjà validé ce défi dans cette antenne.');
+      } else if (deja.some(function (h) { return h.statut === STATUT.valide; })) throw refus('Tu as déjà validé ce haut fait.');
       if (deja.some(function (h) { return h.statut === STATUT.attente; })) throw refus('Ta demande est déjà en attente.');
       const ancien = deja.find(function (h) { return h.statut === STATUT.preciser; });
       const jourJ = aujourdhui(), debut = dateDe(a.debut), fin = dateDe(a.fin);   // défi daté : une fête, un événement
@@ -484,7 +487,7 @@ function laConfig() {
         id: S(a.id), niveau: Number(a.niveau) || 1, points: Number(a.points) || 0, titre: tr(a, 'titre'),
         lien: lien, lienTexte: lien ? tr(a, 'texte_lien').slice(0, 80) : '',
         debut: debut, fin: fin, etat: debut && jourJ < debut ? 'avant' : fin && jourJ > fin ? 'apres' : '',
-        binome: regleBinome(a.binome)
+        binome: regleBinome(a.binome), rejouable: regleRejouable(a.rejouable)
       };
     }),
     quetes: quetesActives().map(function (q) { return { nom: en ? q.nomEn || q.nom : q.nom, action: q.action, debut: q.debut, fin: q.fin, bonus: q.bonus }; }),
@@ -546,7 +549,13 @@ function etatDe(b) {
       points += Number(h.points) || 0;
       if (h.avec_statut === BINOME.confirme) binomes++;
     }
-    miens[S(h.action)] = {
+    // Défi rejouable : plusieurs lignes pour un même défi. La demande en cours passe devant, sinon la dernière validée.
+    const cle = S(h.action), avant = miens[cle], valide = h.statut === STATUT.valide;
+    const fois = (avant ? avant.fois : 0) + (valide ? 1 : 0), lieux = avant ? avant.lieux : [];
+    if (valide && S(h.lieu) && lieux.indexOf(S(h.lieu)) < 0) lieux.push(S(h.lieu));
+    if (avant && avant.statut !== STATUT.valide && valide) { avant.fois = fois; avant.lieux = lieux; return; }
+    miens[cle] = {
+      fois: fois, lieux: lieux,
       id: S(h.id), statut: h.statut, date: S(h.statut === STATUT.valide ? (h.decide_le || h.date) : h.date),
       fait: S(h.date), quete: S(h.quete), lieu: S(h.lieu), avec: h.avec ? pseudoDe(h.avec) : '', avecStatut: S(h.avec_statut),
       note: S(h.note), message: S(h.message), photo: !!h.photo, reutilisable: estOui(h.reutilisable), points: Number(h.points) || 0
@@ -694,6 +703,8 @@ function laSaison(reglage) {
   return { debut: debut, nom: chevauche ? a + '-' + (a + 1) : String(a) };
 }
 // Colonne « binome » d'un défi : vide, « oui » (à deux) ou « autre antenne » (avec quelqu'un d'une autre antenne).
+// Colonne « rejouable » d'un défi : vide, ou « antenne » (une fois dans chaque antenne).
+function regleRejouable(v) { return /antenne/i.test(S(v)) ? 'antenne' : ''; }
 function regleBinome(v) { return /autre/i.test(S(v)) ? 'autre' : estOui(v) ? 'oui' : ''; }
 function moisPrecedent(m) {
   const p = m.split('-').map(Number);
@@ -1019,6 +1030,8 @@ const PARCOURS_EN = {
   "Vie de l'antenne": "Branch life", "Collecte de fonds": "Fundraising", "Sur le terrain": "In the field", "Santé mentale": "Mental health",
   "D'une fête à l'autre": "From one party to the next", "Entre antennes": "Between branches"
 };
+// Défis rejouables : « antenne » = une fois par antenne visitée (de quoi nourrir le tour de France).
+const REJOUABLES = { gateau: 'antenne' };
 const BINOMES = { rencontreantenne: 'autre antenne', projetantennes: 'autre antenne' };   // défis qui se font forcément à deux
 // Défis datés : on ne peut les déclarer qu'entre ces deux dates (une ligne par saison dans le Sheet).
 const DATES = {
@@ -1097,7 +1110,7 @@ const SEMIS = {
     [ACTION_REFERENT, 3, "Devenir bénévole référent·e et valider les hauts faits des autres"]
   ].map(function (a) {
     const d = DATES[a[0]] || ['', ''];
-    return [a[0], a[1], a[1], a[2], 'oui', a[3] || '', a[4] || '', d[0], d[1], BINOMES[a[0]] || '', TITRES_EN[a[0]] || '', LIENS_EN[a[4]] || ''];
+    return [a[0], a[1], a[1], a[2], 'oui', a[3] || '', a[4] || '', d[0], d[1], BINOMES[a[0]] || '', TITRES_EN[a[0]] || '', LIENS_EN[a[4]] || '', REJOUABLES[a[0]] || ''];
   }),
   parcours: [
     ["Accueil", "gateau", "accueil", "recruter"],

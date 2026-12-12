@@ -141,8 +141,20 @@ assert(/Quête de décembre/.test(await s.locator('.quete .q-nom').innerText()))
     assert(/dont 1 grâce aux autres antennes/.test(await i.locator('.rank').innerText())); assert(/Sacha avec Inès/.test(await i.locator('.fil li').first().innerText()));
     await i.locator('.appel').scrollIntoViewIfNeeded(); await shot(i, '7b-antennes');
 
+    // Défi rejouable : une fois validé en Bretagne, Sacha peut le refaire dans une autre antenne (pas deux fois la même)
+    await s.reload(); await s.waitForSelector('[data-act="open"][data-v="gateau"]'); await s.click('[data-act="open"][data-v="gateau"]');
+    assert(/1 antenne sur 10/.test(await s.locator('#sheet').innerText())); await s.click('#sheet [data-act="encore"]'); await s.waitForSelector('#f-lieu');
+    assert(!(await s.locator('#f-lieu option').allInnerTexts()).includes('Bretagne')); await s.selectOption('#f-lieu', 'PACA'); await shot(s, '8c-rejouer-autre-antenne');
+    await s.click('#f-send'); await s.waitForSelector('#sheet:not([open])', { state: 'attached' });
+    await s.click('[data-act="open"][data-v="gateau"]'); assert(/Envoyé le/.test(await s.locator('#sheet').innerText()) && /PACA/.test(await s.locator('#sheet').innerText()));
+    await s.click('#sheet [data-act="withdraw"]'); await s.waitForSelector('#toast.on:has-text("Demande retirée")');
     // 4 quater. Jeux : grille de bingo et carte des chantiers à deviner
-    await s.reload(); await s.click('#tabs a:has-text("Jeux")'); await s.waitForSelector('.grille');
+    await s.reload(); await s.click('#tabs a:has-text("Jeux")'); await s.waitForSelector('.verrou .voile');
+    assert(/Ouverture le 1er mai/.test(await s.locator('.verrou .voile').innerText())); assert.strictEqual(await s.locator('.grille button').count(), 0);   // bingo à venir : visible mais fermé
+    assert(await s.evaluate(() => document.querySelector('.chantiers').compareDocumentPosition(document.querySelector('.bingo')) & 4), 'les chantiers passent avant le bingo');
+    await s.locator('.bingo').scrollIntoViewIfNeeded(); await shot(s, '9a-jeux-bingo-ferme');
+    await s.request.get(URL0 + '__cellule?onglet=Bingo&ligne=1&col=1&v=2026-01-01'); await s.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('hf_config')).forEach(k => localStorage.removeItem(k)));
+    await s.reload(); await s.click('#tabs a:has-text("Jeux")'); await s.waitForSelector('.grille button');
     assert.strictEqual(await s.locator('.grille .case').count(), 9); assert.deepStrictEqual(await s.locator('.grille .case.ok .t').allInnerTexts().then(x => x.length), 1);
     assert(/1 case validée sur 9/.test(await s.locator('.bingo').innerText()));
     assert.strictEqual(await s.locator('.devinettes li').count(), 5); assert.strictEqual(await s.locator('.carte .pt').count(), 5);

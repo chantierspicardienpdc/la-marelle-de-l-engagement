@@ -325,6 +325,11 @@ footer.legal summary{cursor:pointer;font-weight:800;color:var(--violet)}
 .case.ok{background:var(--lv);color:var(--lv-ink)} .case.ok .s{color:inherit}
 .case.pend{border-style:dashed}
 .case.ligne{outline:3px solid var(--vert);outline-offset:-7px}
+.verrou{position:relative;max-width:540px}
+.verrou .grille{filter:blur(3px) grayscale(.6);opacity:.45;pointer-events:none;user-select:none}
+.verrou .voile{position:absolute;inset:0;margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:16px}
+.verrou .voile strong{background:var(--violet);color:#fff;font:800 1.25rem var(--display);padding:12px 20px;transform:rotate(-3deg);box-shadow:4px 4px 0 rgba(0,0,0,.18)}
+.verrou .voile span{background:var(--blanc);padding:4px 10px;font-weight:700;font-size:.9rem}
 @media (max-width:420px){.case{font-size:.7rem;padding:6px}.case .t{-webkit-line-clamp:4}}
 
 /* jeux : la carte des chantiers, et le tour de France des antennes */

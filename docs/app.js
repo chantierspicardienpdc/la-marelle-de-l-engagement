@@ -91,7 +91,7 @@ function poserConfig(c) {
 function toast(msg) { const el = $('#toast'); el.textContent = msg; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), 3600); }
 
 /* ---------- calculs ---------- */
-const statusOf = id => (E && E.miens[id] && STATUTS[E.miens[id].statut]) || 'todo';
+const statusOf = id => (E && E.miens[id] && (E.miens[id].fois ? 'ok' : STATUTS[E.miens[id].statut])) || 'todo';   // rejouable : validé dès la première fois
 const count = st => E ? Object.keys(E.miens).filter(id => statusOf(id) === st).length : 0;
 const palier = p => { let i = 0; C.paliers.forEach((x, k) => { if (p >= x.seuil) i = k; }); return i; };
 const estReferent = () => !!E && E.moi.role !== 'benevole';
@@ -199,7 +199,7 @@ function serie() {
 }
 const mesValides = () => Object.keys(E.miens).filter(id => statusOf(id) === 'ok' && A[id]);
 // Tour de France : les antennes où j'ai réalisé au moins un haut fait validé.
-const antennesVues = () => [...new Set(mesValides().map(id => E.miens[id].lieu).filter(l => C.antennes.some(a => a.antenne === l)))];
+const antennesVues = () => [...new Set([].concat(...mesValides().map(id => E.miens[id].lieux || [E.miens[id].lieu])).filter(l => C.antennes.some(a => a.antenne === l)))];
 // Bingo de saison : lignes, colonnes et diagonales complètes de la grille.
 const LIGNES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
 function bingo() {
@@ -381,16 +381,7 @@ const VIEWS = {
   } },
 
   jeux: { get label() { return t('Jeux'); }, prive: true, render() {
-    let html = `<div class="section"><h2>${t('Jeux')}</h2><p class="lead">${t("Deux façons de jouer ensemble : le bingo pendant la saison des chantiers, et la carte des chantiers à deviner avant qu'elle commence.")}</p></div>`;
-    if (C.grille) {
-      const g = C.grille, b = bingo(), dansLigne = new Set([].concat(...b.lignes));
-      html += `<section class="section bingo"><h3>${esc(g.nom)}${g.aVenir ? ` <span class="pill">${t('À venir')}</span>` : ''}</h3>
-        ${g.aVenir ? `<p class="tip">${t('Le bingo se débloque du {0} au {1}. En attendant, voici la grille.', jourMois(g.debut), fmtLong(g.fin))}</p>` : ''}
-        <p class="small muted">${g.debut && g.fin && !g.aVenir ? t('Du {0} au {1}.', fmtLong(g.debut), fmtLong(g.fin)) + ' ' : ''}${t('Une ligne, une colonne ou une diagonale validée : bingo ! Les neuf cases : carton plein.')}</p>
-        <div class="grille">${g.cases.map((id, i) => { const a = A[id], st = statusOf(id);
-          return a ? `<button type="button" class="case l${a.niveau} ${st === 'ok' ? 'ok' : st === 'pending' ? 'pend' : ''}${dansLigne.has(i) ? ' ligne' : ''}" data-act="open" data-v="${esc(id)}"><span class="t">${esc(a.titre)}</span><span class="s">${motEtat(st)}</span></button>` : '<span class="case"></span>'; }).join('')}</div>
-        <p role="status"><strong>${b.faits === 9 ? t('Carton plein !') : b.lignes.length ? t('Bingo ! {0}', pl(b.lignes.length, 'ligne complète', 'lignes complètes')) : t('{0} sur 9', pl(b.faits, 'case validée', 'cases validées'))}</strong></p></section>`;
-    }
+    let html = `<div class="section"><h2>${t('Jeux')}</h2><p class="lead">${t("Deux façons de jouer ensemble : la carte des chantiers à deviner avant la saison, puis le bingo pendant la saison des chantiers.")}</p></div>`;
     if (C.chantiers.length) {
       const num = {}; C.chantiers.forEach((c, i) => { num[c.id] = i + 1; });
       const trouves = C.chantiers.filter(c => E.trouves[c.id]).length;
@@ -404,6 +395,16 @@ const VIEWS = {
           <ol class="devinettes">${liste.map(c => { const ok = E.trouves[c.id];
             return `<li class="${ok ? 'ok' : ''}" id="ch-${esc(c.id)}"><span class="dot num" aria-hidden="true">${num[c.id]}</span><div><p class="nom">${esc(ok ? ok.nom : c.masque)}</p>${c.indice ? `<p class="small muted">${esc(c.indice)}</p>` : ''}
               ${ok ? `<span class="pill yes">${t('Trouvé')}</span>` : `<form class="devine" data-id="${esc(c.id)}"><label class="sr" for="d-${esc(c.id)}">${t('Ta réponse pour le chantier {0}', num[c.id])}</label><input type="text" id="d-${esc(c.id)}" maxlength="60" autocomplete="off" autocapitalize="words" placeholder="${t('Nom du chantier ou de la commune')}"><button type="submit" class="btn pri">${t('Vérifier')}</button></form>`}</div></li>`; }).join('')}</ol>`; }).join('')}</div></div></section>`;
+    }
+    if (C.grille) {
+      const g = C.grille, b = bingo(), dansLigne = new Set([].concat(...b.lignes));
+      html += `<section class="section bingo"><h3>${esc(g.nom)}${g.aVenir ? ` <span class="pill">${t('À venir')}</span>` : ''}</h3>
+        ${g.aVenir ? `<p class="tip">${t("Le bingo se joue du {0} au {1}. D'ici là, la grille reste fermée.", jourMois(g.debut), fmtLong(g.fin))}</p>` : ''}
+        <p class="small muted">${g.debut && g.fin && !g.aVenir ? t('Du {0} au {1}.', fmtLong(g.debut), fmtLong(g.fin)) + ' ' : ''}${t('Une ligne, une colonne ou une diagonale validée : bingo ! Les neuf cases : carton plein.')}</p>
+        ${g.aVenir ? `<div class="verrou"><div class="grille" aria-hidden="true">${g.cases.map(id => `<span class="case l${A[id] ? A[id].niveau : 1}"><span class="t">${esc(A[id] ? A[id].titre : '')}</span></span>`).join('')}</div>
+          <p class="voile"><strong>${t('Ouverture le {0}', jourMois(g.debut))}</strong><span>${t('Rendez-vous pour la saison des chantiers')}</span></p></div>` : `<div class="grille">${g.cases.map((id, i) => { const a = A[id], st = statusOf(id);
+          return a ? `<button type="button" class="case l${a.niveau} ${st === 'ok' ? 'ok' : st === 'pending' ? 'pend' : ''}${dansLigne.has(i) ? ' ligne' : ''}" data-act="open" data-v="${esc(id)}"><span class="t">${esc(a.titre)}</span><span class="s">${motEtat(st)}</span></button>` : '<span class="case"></span>'; }).join('')}</div>
+        <p role="status"><strong>${b.faits === 9 ? t('Carton plein !') : b.lignes.length ? t('Bingo ! {0}', pl(b.lignes.length, 'ligne complète', 'lignes complètes')) : t('{0} sur 9', pl(b.faits, 'case validée', 'cases validées'))}</strong></p>`}</section>`;
     }
     if (!C.grille && !C.chantiers.length) html += `<p class="muted">${t("Pas de jeu en ce moment : reviens à l'approche de la saison.")}</p>`;
     return html;
@@ -519,9 +520,13 @@ function charger(fn, poser) {
 }
 
 /* ---------- fenêtre d'une action ---------- */
-function openSheet(id) {
+function openSheet(id, encore) {
   const a = A[id]; if (!a) return;
-  const m = E && E.miens[id], st = statusOf(id), d = $('#sheet');
+  // Défi rejouable (une fois par antenne) : on regarde la demande en cours, et « encore » rouvre le formulaire.
+  const m = E && E.miens[id], brut = m ? STATUTS[m.statut] || 'todo' : 'todo', d = $('#sheet');
+  const faites = (m && m.lieux) || [], reste = a.rejouable ? C.antennes.filter(x => !faites.includes(x.antenne)) : [];
+  const st = !a.rejouable ? statusOf(id) : encore && brut === 'ok' && reste.length ? 'todo' : brut;
+  const compte = a.rejouable && E ? `<p class="tip">${t('Ce défi se rejoue dans chaque antenne : chaque rencontre compte et fait avancer ton tour de France.')} <strong class="num">${t('{0} sur {1}', pl(faites.length, 'antenne', 'antennes'), C.antennes.length)}</strong>${faites.length ? ` · ${faites.map(esc).join(', ')}` : ''}</p>` : '';
   brouillon = null;
   const fermer = `<button type="button" class="x" data-act="close" aria-label="${t('Fermer')}">×</button>`;
   const head = `<div class="head"><div><div class="lvl">${esc(C.niveaux[a.niveau])} · ${pl(a.points, 'point')}</div><h3 id="sheet-title">${esc(a.titre)}</h3></div>${fermer}</div>`;
@@ -535,7 +540,7 @@ function openSheet(id) {
     body = `<p class="muted">${t('Connecte-toi pour déclarer ce haut fait et gagner {0}.', pl(a.points, 'point'))}</p><div class="acts"><button type="button" class="btn pri" data-act="go-login">${t('Me connecter')}</button></div>`;
   } else if (st === 'ok') {
     body = `<div class="center">${stamp(id, true)}<div><p><strong>${t('Validé le {0}', fmtLong(m.date))}</strong>${m.quete ? ` · ${esc(m.quete)}` : ''}</p>${m.note ? `<p class="muted">« ${esc(m.note)} »</p>` : ''}${duo}${ou}</div></div>${maPhoto(id)}
-      <div class="acts"><button type="button" class="btn pri" data-act="fav" data-v="${esc(id)}">${E.moi.favoris.includes(id) ? t('Retirer des favoris') : t('Épingler en favori sur mon profil')}</button></div>`;
+      <div class="acts"><button type="button" class="btn pri" data-act="fav" data-v="${esc(id)}">${E.moi.favoris.includes(id) ? t('Retirer des favoris') : t('Épingler en favori sur mon profil')}</button>${reste.length ? `<button type="button" class="btn" data-act="encore" data-v="${esc(id)}">${t('Le refaire dans une autre antenne')}</button>` : ''}</div>`;
   } else if (st === 'pending') {
     body = `<div class="center">${stamp(id, true)}<div><p><strong>${t('Envoyé le {0}', fmtLong(m.date))}</strong></p><p class="muted">${t('Un·e référent·e va regarder ta demande. Tu recevras tes points dès la validation.')}</p>${duo}${ou}</div></div>${maPhoto(id)}${m.note ? `<p class="muted">« ${esc(m.note)} »</p>` : ''}
       <div class="acts"><button type="button" class="btn" data-act="withdraw" data-v="${esc(id)}">${t('Retirer ma demande')}</button></div>`;
@@ -551,7 +556,7 @@ function openSheet(id) {
           <div id="f-prev"></div></div>
         <div class="field"><label for="f-note">${t('Raconte en une phrase')}</label><textarea id="f-note" rows="2" maxlength="300" placeholder="${t('Où, quand, avec qui ?')}">${st === 'refused' ? esc(m.note) : ''}</textarea></div>
         <div class="duo">
-          <div class="field"><label for="f-lieu">${t('Dans quelle antenne ?')}</label><select id="f-lieu"><option value="">${t('Ailleurs ou en ligne')}</option>${optionsAntennes(lieu)}</select></div>
+          <div class="field"><label for="f-lieu">${t('Dans quelle antenne ?')}</label><select id="f-lieu"${a.rejouable ? ' required' : ''}>${a.rejouable ? `<option value="">${t('Choisis une antenne')}</option>${reste.map(x => `<option${x.antenne === lieu ? ' selected' : ''}>${esc(x.antenne)}</option>`).join('')}` : `<option value="">${t('Ailleurs ou en ligne')}</option>${optionsAntennes(lieu)}`}</select></div>
           <div class="field"><label for="f-avec">${a.binome === 'autre' ? t("Avec qui ? Le pseudo d'un·e bénévole d'une autre antenne") : a.binome ? t('Avec qui ? Son pseudo') : t('En binôme ? Son pseudo (facultatif)')}</label><input type="text" id="f-avec" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false"${a.binome ? ' required' : ''} value="${st === 'refused' ? esc(m.avec) : ''}"></div>
         </div>
         ${a.binome ? `<p class="small muted">${t('Ce défi se fait à deux : ton binôme le confirmera d\'un clic dans son carnet.')}</p>` : ''}
@@ -560,7 +565,7 @@ function openSheet(id) {
         <div class="acts"><button type="submit" class="btn pri" id="f-send">${t('Envoyer pour validation')}</button><button type="button" class="btn" data-act="close">${t('Annuler')}</button></div>
       </form>`;
   }
-  d.innerHTML = `<div class="sheet l${a.niveau}" data-id="${esc(id)}">${head}${rappel}${aide}${body}</div>`;
+  d.innerHTML = `<div class="sheet l${a.niveau}" data-id="${esc(id)}">${head}${rappel}${aide}${compte}${body}</div>`;
   if (!d.open) d.showModal();
 }
 function openAsk(hid) {
@@ -651,6 +656,7 @@ document.addEventListener('click', async e => {
       case 'withdraw': prendreEtat(await api('retirer', { action: v })); FILE = null; d.close(); toast(t('Demande retirée')); break;
       case 'approve': { const x = FILE.find(f => f.id === v); poserFile((await api('decider', { id: v, decision: 'valider' })).file); COLL = null; toast(t('Validé : +{0} pour {1}', pl(x.points, 'point'), x.pseudo)); break; }
       case 'ask': openAsk(v); return;
+      case 'encore': openSheet(v, true); return;
       case 'duo-oui': case 'duo-non': { const oui = el.dataset.act === 'duo-oui'; prendreEtat(await api('binome', { id: v, reponse: oui ? 'oui' : 'non' })); toast(oui ? t('Binôme confirmé, merci !') : t("C'est noté : tu n'y étais pas")); break; }
       case 'profil-public': prendreEtat(await api('profil', { pseudo: E.moi.pseudo, antenne: E.moi.antenne, visible: true })); d.close(); toast(t('Ton profil est maintenant public')); break;
       case 'bravo': { const j = await api('bravo', { id: v }); const pdm = (COLL && COLL.photoDuMois) || {};

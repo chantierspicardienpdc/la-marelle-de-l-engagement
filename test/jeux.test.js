@@ -1,6 +1,6 @@
 // Mur, saison, photo du mois, binôme, parrainage, défis datés, jeux, version anglaise. Usage : node test/jeux.test.js
 const assert = require('assert'); const { creer } = require('./faux-google');
-const g = creer(); const A = g.appel; let n = 0;
+const g = creer(); const A = (fn, req) => g.appel(fn, fn === 'declarer' && req.action === 'gateau' && !('lieu' in req) ? Object.assign({ lieu: 'Bretagne' }, req) : req); let n = 0;   // « gateau » se rejoue par antenne : il lui faut un lieu
 const ok = (nom, f) => { f(); n++; console.log('  ok  ' + nom); };
 const IMG = 'data:image/jpeg;base64,' + Buffer.from('fausse image').toString('base64');
 const MDP = 'marelle-2026!';
@@ -158,5 +158,22 @@ ok('jeu des chantiers : réponse vérifiée côté serveur, accents et « Saint 
   assert(A('deviner', { jeton: sacha, chantier: 'dannes', reponse: 'mont st frieux' }).juste);
   let dernier; for (let i = 0; i < 45; i++) dernier = A('deviner', { jeton: lea, chantier: 'lilly', reponse: 'essai ' + i });
   assert.strictEqual(dernier.ok, false); assert.strictEqual(A('deviner', { jeton: lea, chantier: 'lilly', reponse: 'Lilly' }).ok, false);
+});
+ok('défi rejouable : une fois par antenne, les points se cumulent et le tour de France avance', () => {
+  const j = inscrire('tour@exemple.org', 'Tour', 'Bretagne');
+  const ref = inscrire('chef@concordia.fr', 'Chef', 'Bretagne');
+  const valider = () => { const f = A('file', { jeton: ref }).file.find(x => x.pseudo === 'Tour'); assert(A('decider', { jeton: ref, id: f.id, decision: 'valider' }).ok); };
+  assert.strictEqual(A('config', {}).config.actions.find(a => a.id === 'gateau').rejouable, 'antenne');
+  assert.strictEqual(A('declarer', { jeton: j, action: 'gateau', lieu: '' }).ok, false, 'sans antenne : refusé');
+  assert(A('declarer', { jeton: j, action: 'gateau', lieu: 'Bretagne' }).ok);
+  assert.strictEqual(A('declarer', { jeton: j, action: 'gateau', lieu: 'PACA' }).ok, false, 'une seule demande en cours à la fois');
+  valider();
+  assert.strictEqual(A('declarer', { jeton: j, action: 'gateau', lieu: 'Bretagne' }).ok, false, 'déjà validé dans cette antenne');
+  let e = A('declarer', { jeton: j, action: 'gateau', lieu: 'PACA' }); assert(e.ok);
+  assert.strictEqual(e.miens.gateau.statut, 'en attente'); assert.strictEqual(e.miens.gateau.fois, 1); assert.deepStrictEqual(e.miens.gateau.lieux, ['Bretagne']);
+  valider(); e = A('etat', { jeton: j });
+  assert.strictEqual(e.miens.gateau.statut, 'validé'); assert.strictEqual(e.miens.gateau.fois, 2); assert.deepStrictEqual(e.miens.gateau.lieux, ['Bretagne', 'PACA']);
+  assert.strictEqual(e.points, 2 * A('config', {}).config.actions.find(a => a.id === 'gateau').points);
+  assert(A('declarer', { jeton: j, action: 'adherer' }).ok); assert.strictEqual(A('declarer', { jeton: j, action: 'adherer' }).ok, false, 'les autres défis restent uniques');
 });
 console.log(`\n${n} groupes de tests réussis`);
