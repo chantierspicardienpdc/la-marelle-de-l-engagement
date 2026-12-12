@@ -18,7 +18,7 @@ const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')
 g.installer();
 const sacha = inscrire('sacha@example.org', 'Sacha', 'Île-de-France'), ines = inscrire('ines@example.org', 'Inès', 'Bretagne');
 const lea = inscrire('lea@example.org', 'Léa', 'Île-de-France');
-ligne('Bénévoles', 'pseudo', 'Léa')[col('Bénévoles', 'role')] = 'référent·e';
+ligne('Bénévoles', 'pseudo', 'Léa')[col('Bénévoles', 'role')] = 'salarié·e';
 ligne('Bénévoles', 'pseudo', 'Inès')[col('Bénévoles', 'role')] = 'référent·e';
 // déclare puis fait valider par la personne référente indiquée ; renvoie l'identifiant du haut fait
 function valide(jeton, action, plus, referent) {
@@ -30,11 +30,11 @@ ok('installation : récompenses, mur, saison, chantiers masqués, grille de bing
   const c = A('config').config;
   assert.deepStrictEqual(c.recompenses.map(r => r.seuil), [100, 300, 600, 1000]); assert.strictEqual(c.objectif.points, 1000);
   assert(/T-shirt Concordia \?$/.test(c.recompenses[1].texte) && /Weekend VAN/.test(c.recompenses[3].texte));
-  assert.deepStrictEqual(c.mur, { titre: 'Le mur qui nous sépare de la paix', mot: 'Paix' });
+  assert.deepStrictEqual(c.mur, { titre: 'Le mur qui nous sépare de la paix', mot: 'Paix', photo: 'mur.jpg', cadre: [] });
   assert(/^\d{4}-09-01$/.test(c.saison.debut) && /^\d{4}-\d{4}$/.test(c.saison.nom) && c.saison.debut <= iso(new Date()));
   assert.strictEqual(c.chantiers.length, 5);
   const sm = c.chantiers.find(x => x.id === 'saintmaximin');
-  assert.deepStrictEqual(sm, { id: 'saintmaximin', antenne: 'Hauts-de-France', lat: 49, lon: 2.5, indice: "Dans l'Oise (60)", masque: 'S••••-•••••••' });
+  assert.deepStrictEqual(sm, { id: 'saintmaximin', antenne: 'Hauts-de-France', lat: 49, lon: 2.5, indice: "Dans l'Oise (60)" });
   assert(!/Avricourt|Maximin|Roye|Lilly|Dannes/.test(JSON.stringify(c)), 'les réponses ne partent pas vers le site');
   assert(c.grille && c.grille.cases.length === 9 && c.grille.cases.every(id => c.actions.some(a => a.id === id)));
   assert(c.antennes.every(a => typeof a.lat === 'number' && typeof a.lon === 'number'));
@@ -91,7 +91,10 @@ ok('binôme : invitation, confirmation, refus ; compte pour les deux une fois va
   assert.strictEqual(A('collectif', { jeton: lea }).collectif.fil[0].avec, 'Inès');
   e = A('declarer', { jeton: sacha, action: 'atelier1', avec: 'Léa' }); const id = e.miens.atelier1.id;
   assert(A('binome', { jeton: lea, id, reponse: 'non' }).ok); assert.strictEqual(A('etat', { jeton: sacha }).miens.atelier1.avecStatut, 'décliné');
-  assert(A('decider', { jeton: ines, id, decision: 'valider' }).ok); assert.strictEqual(A('etat', { jeton: lea }).binomes, 0);
+  // portée : Inès, référente en Bretagne, ne voit ni ne valide une demande d'Île-de-France ; l'équipe salariée, si
+  assert(!A('file', { jeton: ines }).file.some(x => x.id === id)); assert.strictEqual(A('decider', { jeton: ines, id, decision: 'valider' }).ok, false);
+  assert.strictEqual(A('etat', { jeton: ines }).aValider, 0); assert(A('etat', { jeton: lea }).aValider >= 1);
+  assert(A('decider', { jeton: lea, id, decision: 'valider' }).ok); assert.strictEqual(A('etat', { jeton: lea }).binomes, 0);
 });
 ok('défis entre antennes : binôme obligatoire, avec quelqu\'un d\'une autre antenne', () => {
   assert.strictEqual(A('declarer', { jeton: sacha, action: 'rencontreantenne' }).ok, false);
@@ -147,11 +150,16 @@ ok('photo du mois : un bravo par personne, jamais pour sa propre photo, lauréat
 });
 ok('jeu des chantiers : réponse vérifiée côté serveur, accents et « Saint » tolérés, essais limités', () => {
   assert.strictEqual(A('deviner', { jeton: noa, chantier: 'roye', reponse: '' }).ok, false);
-  assert.deepStrictEqual(A('deviner', { jeton: noa, chantier: 'roye', reponse: 'Amiens' }), { ok: true, juste: false });
+  // indices au fil des essais : rien, puis le nombre de lettres, puis la première lettre
+  assert.deepStrictEqual(A('etat', { jeton: noa }).pistes, {});
+  assert.deepStrictEqual(A('deviner', { jeton: noa, chantier: 'roye', reponse: 'Amiens' }), { ok: true, juste: false, essais: 1, masque: '••••' });
+  assert.deepStrictEqual(A('deviner', { jeton: noa, chantier: 'roye', reponse: 'Lille' }), { ok: true, juste: false, essais: 2, masque: 'R•••' });
+  assert.deepStrictEqual(A('etat', { jeton: noa }).pistes, { roye: { essais: 2, masque: 'R•••' } });
+  assert.strictEqual(A('deviner', { jeton: noa, chantier: 'saintmaximin', reponse: 'x' }).masque, '•••••-•••••••');
   assert.strictEqual(A('deviner', { jeton: noa, chantier: 'nexistepas', reponse: 'Roye' }).ok, false);
   let e = A('deviner', { jeton: noa, chantier: 'roye', reponse: ' ROYE ' }); assert(e.juste && e.trouves.roye.nom === 'Roye');
   ['st maximin', 'Saint-Maximin', 'SAINT MAXIMIN', 'St. Maximin'].forEach(r => assert(A('deviner', { jeton: noa, chantier: 'saintmaximin', reponse: r }).juste, r));
-  assert.deepStrictEqual(Object.keys(A('etat', { jeton: noa }).trouves).sort(), ['roye', 'saintmaximin']);
+  assert.deepStrictEqual(Object.keys(A('etat', { jeton: noa }).trouves).sort(), ['roye', 'saintmaximin']); assert.deepStrictEqual(A('etat', { jeton: noa }).pistes, {});
   assert.strictEqual(feuille('Chantiers trouvés').length, 3, 'une seule ligne par chantier trouvé');
   assert.deepStrictEqual(A('etat', { jeton: sacha }).trouves, {});
   ligne('Chantiers', 'id', 'dannes')[col('Chantiers', 'autres_reponses')] = 'Mont Saint-Frieux; les dunes';
@@ -175,5 +183,57 @@ ok('défi rejouable : une fois par antenne, les points se cumulent et le tour de
   assert.strictEqual(e.miens.gateau.statut, 'validé'); assert.strictEqual(e.miens.gateau.fois, 2); assert.deepStrictEqual(e.miens.gateau.lieux, ['Bretagne', 'PACA']);
   assert.strictEqual(e.points, 2 * A('config', {}).config.actions.find(a => a.id === 'gateau').points);
   assert(A('declarer', { jeton: j, action: 'adherer' }).ok); assert.strictEqual(A('declarer', { jeton: j, action: 'adherer' }).ok, false, 'les autres défis restent uniques');
+});
+ok('validation par antenne : un défi réalisé dans mon antenne me revient aussi', () => {
+  const e = A('declarer', { jeton: sacha, action: 'rmc', lieu: 'Bretagne' }); assert(e.ok, JSON.stringify(e));
+  assert(A('file', { jeton: ines }).file.some(x => x.id === e.miens.rmc.id)); assert(A('decider', { jeton: ines, id: e.miens.rmc.id, decision: 'valider' }).ok);
+});
+ok('défi rejouable chaque mois : une fois par mois, points comptés une seule fois', () => {
+  const j = inscrire('mois@exemple.org', 'Mensuel', 'Île-de-France');
+  assert.strictEqual(A('config', {}).config.actions.find(a => a.id === 'coupdemain').rejouable, 'mois');
+  let id = valide(j, 'coupdemain'); let e = A('etat', { jeton: j }); const pts = e.points; assert(pts > 0 && e.miens.coupdemain.fois === 1);
+  assert.strictEqual(A('declarer', { jeton: j, action: 'coupdemain' }).ok, false, 'déjà validé ce mois-ci');
+  ligne('Hauts faits', 'id', id)[col('Hauts faits', 'decide_le')] = iso(jour(-40));
+  id = valide(j, 'coupdemain'); e = A('etat', { jeton: j });
+  assert.strictEqual(e.miens.coupdemain.fois, 2); assert.strictEqual(e.points, pts, 'rejouer ne rapporte pas de points en plus');
+});
+ok('photo de profil : posée, visible dans le collectif si le profil est public, retirable par un·e référent·e', () => {
+  assert.strictEqual(A('photoProfil', { jeton: sacha, image: 'pas une image' }).ok, false);
+  assert.strictEqual(A('photoProfil', { jeton: sacha, image: IMG + 'A'.repeat(31000) }).ok, false);
+  let e = A('photoProfil', { jeton: sacha, image: IMG }); assert(e.ok && e.moi.photo === IMG);
+  assert.strictEqual(A('collectif', { jeton: ines }).collectif.benevoles.find(b => b.pseudo === 'Sacha').photo, IMG);
+  assert.strictEqual(A('retirerPortrait', { jeton: sacha, pseudo: 'Sacha' }).ok, false);
+  assert(A('retirerPortrait', { jeton: ines, pseudo: 'sacha' }).ok); assert.strictEqual(A('etat', { jeton: sacha }).moi.photo, '');
+  e = A('photoProfil', { jeton: sacha, image: IMG }); assert.strictEqual(A('photoProfil', { jeton: sacha, image: '' }).moi.photo, '');
+});
+ok('photos à applaudir : compte les photos du mois des autres, pas encore applaudies', () => {
+  const j = inscrire('votant@exemple.org', 'Votant', 'PACA');
+  const avant = A('etat', { jeton: j }).aApplaudir;
+  const id = valide(sacha, 'visiteville', { photo: IMG, vignette: IMG, reutilisable: true });
+  assert.strictEqual(A('etat', { jeton: j }).aApplaudir, avant + 1); assert.strictEqual(A('etat', { jeton: sacha }).aApplaudir, A('etat', { jeton: sacha }).aApplaudir);
+  assert(A('bravo', { jeton: j, id }).ok); assert.strictEqual(A('etat', { jeton: j }).aApplaudir, avant);
+});
+ok('événements : affichés sur le site, rappelés une fois par e-mail aux personnes inscrites de la bonne antenne', () => {
+  assert.deepStrictEqual(feuille('Événements')[0], ['titre', 'date', 'antenne', 'lien', 'titre_en', 'rappel_envoye']);
+  feuille('Événements').push(['Assemblée générale', iso(jour(5)), '', 'https://www.concordia.fr/', 'General assembly', ''],
+    ['Galette bretonne', iso(jour(3)), 'Bretagne', '', '', ''], ['Dans longtemps', iso(jour(50)), '', '', '', ''], ['Passé', iso(jour(-2)), '', '', '', ''], ['Trop loin', iso(jour(200)), '', '', '', '']);
+  const ev = A('config', {}).config.evenements; assert.deepStrictEqual(ev.map(x => x.titre), ['Galette bretonne', 'Assemblée générale', 'Dans longtemps']);
+  assert.strictEqual(A('config', { lang: 'en' }).config.evenements[1].titre, 'General assembly'); assert.strictEqual(ev[0].antenne, 'Bretagne');
+  assert(A('profil', { jeton: sacha, pseudo: 'Sacha', antenne: 'Île-de-France', visible: true, rappels: true }).moi.rappels);
+  assert(A('profil', { jeton: ines, pseudo: 'Inès', antenne: 'Bretagne', visible: true, rappels: true }).ok);
+  assert.strictEqual(A('etat', { jeton: lea }).moi.rappels, false);
+  const debut = g.mails.length; assert.strictEqual(g.envoyerRappels(), 3);
+  const envois = g.mails.slice(debut).map(m => m.to + ' ' + m.subject).sort();
+  assert(/^ines@example.org Bientôt : Assemblée/.test(envois[0]) && /^ines@example.org Bientôt : Galette/.test(envois[1]) && /^sacha@example.org Bientôt : Assemblée/.test(envois[2]), envois.join(' | '));
+  assert.strictEqual(g.envoyerRappels(), 0, 'un seul rappel par événement');
+});
+ok('grands rendez-vous : une fois par saison, et chaque saison rapporte ses points', () => {
+  const j = inscrire('ag@exemple.org', 'Fidele', 'Île-de-France'); const a = A('config', {}).config.actions;
+  assert.strictEqual(a.find(x => x.id === 'ag').rejouable, 'saison'); assert.strictEqual(a.find(x => x.id === 'halloween').rejouable, ''); assert.strictEqual(a.find(x => x.id === 'referent').rejouable, ''); assert.strictEqual(a.find(x => x.id === 'adherer').rejouable, 'saison'); assert.strictEqual(a.find(x => x.id === 'visiteville').rejouable, 'mois');
+  const id = valide(j, 'ag'); const pts = A('etat', { jeton: j }).points;
+  assert.strictEqual(A('declarer', { jeton: j, action: 'ag' }).ok, false, 'déjà validé cette saison');
+  ligne('Hauts faits', 'id', id)[col('Hauts faits', 'decide_le')] = iso(jour(-400));
+  valide(j, 'ag'); const e = A('etat', { jeton: j }); assert.strictEqual(e.miens.ag.fois, 2); assert.strictEqual(e.points, 2 * pts);
+  assert.strictEqual(e.miens.ag.editions.length, 2); assert.strictEqual(e.miens.ag.editions[1] - e.miens.ag.editions[0], 1, 'deux éditions qui se suivent');
 });
 console.log(`\n${n} groupes de tests réussis`);

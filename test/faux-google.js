@@ -66,13 +66,13 @@ function creer() {
     CacheService: { getScriptCache: () => ({ get: k => cache.has(k) ? cache.get(k) : null, put: (k, v) => { cache.set(k, v); }, remove: k => { cache.delete(k); } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
-    MailApp: { sendEmail: m => { mails.push(m); } },
+    MailApp: { sendEmail: m => { mails.push(m); }, getRemainingDailyQuota: () => 1500 },
     Session: { getEffectiveUser: () => ({ getEmail: () => 'equipe@example.org' }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: s => ({ setMimeType() { return this; }, getContent: () => s }) }
   };
   vm.createContext(env);
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps-script/Code.gs'), 'utf8') + '\nthis.__api={doPost,doGet,installer};', env);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps-script/Code.gs'), 'utf8') + '\nthis.__api={doPost,doGet,installer,envoyerRappels};', env);
   const appel = (fn, data = {}) => JSON.parse(env.__api.doPost({ postData: { contents: JSON.stringify({ fn, ...data }) } }).getContent());
-  return { appel, installer: env.__api.installer, sheets, files, mails, cache, props, env, partage };
+  return { appel, installer: env.__api.installer, envoyerRappels: env.__api.envoyerRappels, sheets, files, mails, cache, props, env, partage };
 }
 module.exports = { creer };

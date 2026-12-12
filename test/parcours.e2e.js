@@ -55,7 +55,7 @@ assert(/Quête de décembre/.test(await s.locator('.quete .q-nom').innerText()))
     const i = await ouvrir({ width: 1100, height: 900 });
     await inscrire(i, 'ines@example.org', 'Inès', 'Bretagne', p => p.fill('#l-parrain', 'sacha'));
     assert.strictEqual(await i.locator('#tabs a', { hasText: 'Validation' }).count(), 0, 'onglet Validation caché aux bénévoles');
-    await i.request.get(URL0 + '__role?email=ines@example.org&role=' + encodeURIComponent('référent·e'));
+    await i.request.get(URL0 + '__role?email=ines@example.org&role=' + encodeURIComponent('salarié·e'));
     await i.reload(); await i.click('#tabs a:has-text("Validation")'); await i.waitForSelector('.sub img');
     await agrandir(i, '.sub button.ph', () => i.keyboard.press('Escape'), '3b-photo-en-grand-ordinateur');
     await shot(i, '3-validation'); await i.click('[data-act="approve"]'); await i.waitForSelector('text=Aucune demande en attente');
@@ -109,18 +109,20 @@ assert(/Quête de décembre/.test(await s.locator('.quete .q-nom').innerText()))
     await i.click('#tabs a:has-text("Défis")'); await i.selectOption('#f-lvl', '2'); await shot(i, '4b-filtres-ordinateur'); await i.selectOption('#f-lvl', '0');
 
     // 4. Vue collective
-    await i.click('#tabs a:has-text("Collectif")'); await i.waitForSelector('.photos img'); await agrandir(i, '.photos button.ph', () => i.click('#zoom img')); await shot(i, '5-collectif');
+    await i.click('#tabs a:has-text("Photos")'); await i.waitForSelector('.photos img'); await agrandir(i, '.photos button.ph', () => i.click('#zoom img'));
+    assert.strictEqual(await i.locator('.vedette').count(), 0);
+    await i.click('.photos .bravo'); await i.waitForSelector('.photos .bravo.on'); assert(/Bravo 1/.test(await i.locator('.photos .bravo').innerText()));
+    await i.reload(); await i.waitForSelector('.vedette'); assert(/En tête ce mois-ci/.test(await i.locator('.vedette').innerText()) && /1 bravo/.test(await i.locator('.vedette').innerText())); await shot(i, '5-photos');
+    await i.click('#tabs a:has-text("Collectif")'); await i.waitForSelector('.fil'); assert.strictEqual(await i.locator('.photos').count(), 0, 'la photothèque a son propre onglet');
     assert(/Sacha/.test(await i.locator('.fil li').first().innerText()) && /vente de crêpes/.test(await i.locator('.fil li').first().innerText())); assert.strictEqual(await i.locator('.fil li').count(), 1); await i.evaluate(() => window.scrollTo(0, 0)); await i.waitForTimeout(2600); await shot(i, '5b-fil');
     assert.strictEqual(await i.locator('.tile .v').first().innerText(), '2');
     assert(await i.locator('.person h3', { hasText: 'Sacha' }).count() === 1);
     // 4 bis. Le mur de la saison, ses paliers, et un bravo qui fait la photo du mois
     assert(/Le mur qui nous sépare de la paix/.test(await i.locator('.goal h3').innerText())); assert(/Saison \d{4}-\d{4}/.test(await i.locator('.goal').innerText()));
+    await i.waitForSelector('.mur image'); assert.strictEqual(await i.locator('.mur svg').getAttribute('preserveAspectRatio'), 'xMidYMid slice');   // la photo se révèle derrière les briques
     assert.strictEqual(await i.locator('.mur text').innerHTML(), 'PAIX'); assert.strictEqual(await i.locator('.mur rect:not(.ciel)').count(), 124, 'une brique tombée sur 125');
     assert.deepStrictEqual(await i.locator('.etapes b').allInnerTexts(), ['100', '300', '600', '1 000'].map(x => x.replace(' ', ' ')));
     assert(/T-shirt Concordia \?/.test(await i.locator('.etapes').innerText()) && /encore 98 points/.test(await i.locator('.etapes li').first().innerText()));
-    assert.strictEqual(await i.locator('.vedette').count(), 0);
-    await i.click('.photos .bravo'); await i.waitForSelector('.photos .bravo.on'); assert(/Bravo 1/.test(await i.locator('.photos .bravo').innerText()));
-    await i.reload(); await i.waitForSelector('.vedette'); assert(/En tête ce mois-ci/.test(await i.locator('.vedette').innerText()) && /1 bravo/.test(await i.locator('.vedette').innerText()));
     await i.evaluate(() => window.scrollTo(0, 0)); await shot(i, '7-mur');
 
     // 4 ter. Binôme : Sacha déclare un défi fait avec Inès, en Bretagne ; elle confirme puis valide
@@ -148,6 +150,15 @@ assert(/Quête de décembre/.test(await s.locator('.quete .q-nom').innerText()))
     await s.click('#f-send'); await s.waitForSelector('#sheet:not([open])', { state: 'attached' });
     await s.click('[data-act="open"][data-v="gateau"]'); assert(/Envoyé le/.test(await s.locator('#sheet').innerText()) && /PACA/.test(await s.locator('#sheet').innerText()));
     await s.click('#sheet [data-act="withdraw"]'); await s.waitForSelector('#toast.on:has-text("Demande retirée")');
+    // Seconde vague : lien CEC, photo de profil, rappels, événements à venir
+    await s.click('#tabs a:has-text("Profil")'); await s.waitForSelector('.cec'); assert(/lecomptebenevole/.test(await s.locator('.cec a').getAttribute('href')));
+    await s.setInputFiles('#p-photo', { name: 'moi.png', mimeType: 'image/png', buffer: photo }); await s.waitForSelector('img.avatar'); await s.waitForSelector('#toast.on:has-text("Photo de profil enregistrée")');
+    await s.check('#p-rappels'); await s.click('#f-profil [type="submit"]'); await s.waitForSelector('#toast.on:has-text("Profil enregistré")'); await shot(s, '10-profil-photo');
+    const dansDix = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10);
+    await s.request.get(URL0 + '__evenement?titre=' + encodeURIComponent('Assemblée générale') + '&date=' + dansDix);
+    await s.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('hf_config')).forEach(k => localStorage.removeItem(k)));
+    await s.click('#tabs a:has-text("Défis")'); await s.reload(); await s.waitForSelector('.agenda'); assert(/Assemblée générale/.test(await s.locator('.agenda').innerText()) && /Événement national/.test(await s.locator('.agenda').innerText())); await shot(s, '10b-agenda');
+    await i.click('#tabs a:has-text("Collectif")'); await i.reload(); await i.waitForSelector('.person img.avatar'); assert.strictEqual(await i.locator('[data-act="portrait-retirer"]').count(), 1);
     // 4 quater. Jeux : grille de bingo et carte des chantiers à deviner
     await s.reload(); await s.click('#tabs a:has-text("Jeux")'); await s.waitForSelector('.verrou .voile');
     assert(/Ouverture le 1er mai/.test(await s.locator('.verrou .voile').innerText())); assert.strictEqual(await s.locator('.grille button').count(), 0);   // bingo à venir : visible mais fermé
@@ -158,9 +169,10 @@ assert(/Quête de décembre/.test(await s.locator('.quete .q-nom').innerText()))
     assert.strictEqual(await s.locator('.grille .case').count(), 9); assert.deepStrictEqual(await s.locator('.grille .case.ok .t').allInnerTexts().then(x => x.length), 1);
     assert(/1 case validée sur 9/.test(await s.locator('.bingo').innerText()));
     assert.strictEqual(await s.locator('.devinettes li').count(), 5); assert.strictEqual(await s.locator('.carte .pt').count(), 5);
-    assert.strictEqual(await s.locator('#ch-saintmaximin .nom').innerText(), 'S••••-•••••••');
+    assert.strictEqual(await s.locator('#ch-saintmaximin .nom').innerText(), 'Chantier mystère'); assert(/Dans l'Oise \(60\)/.test(await s.locator('#ch-saintmaximin').innerText()));   // au départ : seulement le département
     assert(!(await s.content()).includes('Maximin'), 'la réponse ne se lit pas dans la page');
-    await s.fill('#d-roye', 'Amiens'); await s.click('#ch-roye button[type=submit]'); await s.waitForSelector('#toast.on:has-text("Essaie encore")');
+    await s.fill('#d-roye', 'Amiens'); await s.click('#ch-roye button[type=submit]'); await s.waitForSelector('#toast.on:has-text("le nombre de lettres")'); assert.strictEqual(await s.locator('#ch-roye .nom').innerText(), '••••');
+    await s.fill('#d-roye', 'Lille'); await s.click('#ch-roye button[type=submit]'); await s.waitForSelector('#toast.on:has-text("la première lettre")'); assert.strictEqual(await s.locator('#ch-roye .nom').innerText(), 'R•••');
     await s.fill('#d-saintmaximin', 'saint maximin'); await s.press('#d-saintmaximin', 'Enter'); await s.waitForSelector('#ch-saintmaximin.ok');
     assert.strictEqual(await s.locator('#ch-saintmaximin .nom').innerText(), 'Saint-Maximin'); assert.strictEqual(await s.locator('.carte .pt.ok').count(), 1);
     assert(/1 chantier trouvé sur 5/.test(await s.locator('.chantiers').innerText()));
@@ -187,7 +199,7 @@ assert(/Quête de décembre/.test(await s.locator('.quete .q-nom').innerText()))
     // 4 sexies. Version anglaise : le drapeau bascule tout le site, et on revient au français
     await s.click('#tabs a:has-text("Défis")'); await s.click('.lang'); await s.waitForSelector('#tabs a:has-text("Challenges")');
     assert.strictEqual(await s.evaluate(() => document.documentElement.lang), 'en');
-    assert.deepStrictEqual(await s.locator('#tabs a').allInnerTexts(), ['Challenges', 'Paths', 'Games', 'Profile', 'Together']);
+    assert.deepStrictEqual(await s.locator('#tabs a').allInnerTexts(), ['Challenges', 'Paths', 'Games', 'Photos', 'Profile', 'Together']);
     assert(/Organise a crêpe sale/.test(await s.locator('[data-act="open"][data-v="crepes"]').innerText()) && /Validated on \d+ \w+ \d{4}/.test(await s.locator('[data-act="open"][data-v="crepes"]').innerText()));
     assert.strictEqual(await s.locator('.level h2').first().innerText(), 'Easy & Fun'); assert(/The volunteers' logbook/.test(await s.locator('.brand').innerText()));
     assert(/3 points/.test(await s.locator('.progress').innerText()) && /validated achievements out of 66/.test(await s.locator('.progress').innerText()));
