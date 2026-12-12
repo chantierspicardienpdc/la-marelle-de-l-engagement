@@ -54,6 +54,8 @@ let A = {};              // actions par identifiant
 let E = null;            // mon état : moi, miens, points, aValider, invitations…
 let jeton = garde.get('hf_jeton');
 let FILE = null, COLL = null;
+let MURIMG = null;       // photo révélée derrière le mur, une fois chargée
+let filtreFile = '';     // validation : antenne choisie par l'équipe salariée
 const VIG = {};          // vignettes déjà chargées
 let filtre = { lvl: 0, st: 'all', q: '' };
 let filtreP = { av: 'all', q: '' };   // parcours
@@ -87,10 +89,17 @@ function oublier() { jeton = null; E = null; FILE = null; COLL = null; garde.set
 function poserConfig(c) {
   C = Object.assign({ quetes: [], recompenses: [], chantiers: [], grille: null, mur: { titre: '', mot: '' }, saison: { debut: '', nom: '' } }, c);
   A = {}; C.actions.forEach(a => { A[a.id] = a; });
+  const src = C.mur.photo || '';
+  if (src && (!MURIMG || MURIMG.src !== src)) {   // si la photo manque, le mur garde simplement son mot
+    const img = new Image();
+    img.onload = () => { MURIMG = { src, w: img.naturalWidth, h: img.naturalHeight }; if (location.hash === '#collectif') render(); };
+    img.src = src;
+  } else if (!src) MURIMG = null;
 }
 function toast(msg) { const el = $('#toast'); el.textContent = msg; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), 3600); }
 
 /* ---------- calculs ---------- */
+const S7 = d => String(d || '').slice(0, 7);
 const statusOf = id => (E && E.miens[id] && (E.miens[id].fois ? 'ok' : STATUTS[E.miens[id].statut])) || 'todo';   // rejouable : validé dès la première fois
 const count = st => E ? Object.keys(E.miens).filter(id => statusOf(id) === st).length : 0;
 const palier = p => { let i = 0; C.paliers.forEach((x, k) => { if (p >= x.seuil) i = k; }); return i; };
@@ -169,6 +178,24 @@ function inviterProfilPublic() {
   if (!d.open) d.showModal();
 }
 
+// Une fois par mois : rappel d'aller applaudir les photos, s'il en reste à voir.
+function rappelerVote() {
+  const cle = 'hf_vote_' + new Date().toISOString().slice(0, 7), d = $('#sheet');
+  if (!E || !E.aApplaudir || d.open || garde.get(cle)) return;
+  garde.set(cle, '1');
+  d.innerHTML = `<div class="sheet"><div class="head"><div><div class="lvl">${t('Photo du mois')}</div><h3 id="sheet-title">${t("N'oublie pas de voter !")}</h3></div><button type="button" class="x" data-act="close" aria-label="${t('Fermer')}">×</button></div>
+    <p>${t("{0} t'attendent dans la photothèque. Applaudis celles que tu préfères : la plus applaudie devient la photo du mois.", pl(E.aApplaudir, 'nouvelle photo', 'nouvelles photos'))}</p>
+    <div class="acts"><a class="btn pri" href="#photos" data-act="close">${t('Voir les photos')}</a><button type="button" class="btn" data-act="close">${t('Plus tard')}</button></div></div>`;
+  d.showModal();
+}
+function blocEvenements() {
+  const ev = (C.evenements || []).filter(e => !e.antenne || !E || e.antenne === E.moi.antenne).slice(0, 3);
+  if (!ev.length) return '';
+  return `<section class="agenda"><h3>${t('À venir')}</h3><ul>${ev.map(e => `<li><b class="num">${jourMois(e.date)}</b><span>${/^https:/.test(e.lien || '') ? `<a href="${esc(e.lien)}" target="_blank" rel="noopener">${esc(e.titre)}</a>` : esc(e.titre)} <span class="muted small">· ${e.antenne ? t('Antenne {0}', esc(e.antenne)) : t('Événement national')}</span></span></li>`).join('')}</ul>
+    ${E && !E.moi.rappels ? `<p class="small"><a href="#profil">${t('Recevoir un rappel par e-mail une semaine avant')}</a></p>` : ''}</section>`;
+}
+const portraitDe = (photo, pseudo, cls) => (photo ? `<img class="avatar ${cls || ''}" src="${esc(photo)}" alt="">` : `<div class="avatar ${cls || ''}" aria-hidden="true">${esc(pseudo.slice(0, 1).toUpperCase())}</div>`);
+
 /* ---------- quêtes, séries, badges ---------- */
 const queteDe = id => (C.quetes || []).find(q => q.action === id);
 function blocQuetes() {
@@ -229,6 +256,9 @@ function mesBadges() {
     { nom: t('Grand tour'), quoi: t('Réaliser des défis dans cinq antennes'), n: tour, sur: 5 },
     { nom: t('Tour de France'), quoi: t('Réaliser un défi dans chacune des antennes'), n: tour, sur: Math.max(1, C.antennes.length) }
   ];
+  const rejoues = C.actions.filter(a => a.rejouable === 'mois').map(a => (E.miens[a.id] || {}).fois || 0);
+  if (rejoues.length) { const r = Math.max(...rejoues);
+    liste.push({ nom: t('Persévérance'), quoi: t('Refaire un même défi trois mois différents'), n: r, sur: 3 }, { nom: t('Fidèle au poste'), quoi: t('Refaire un même défi cinq mois différents'), n: r, sur: 5 }, { nom: t('Pilier'), quoi: t('Refaire un même défi dix mois différents'), n: r, sur: 10 }); }
   if (C.grille) liste.push({ nom: t('Bingo !'), quoi: t('Compléter une ligne de la grille de saison'), n: b.lignes.length, sur: 1 },
     { nom: t('Carton plein'), quoi: t('Compléter toute la grille de saison'), n: b.faits, sur: 9 });
   if (C.chantiers.length) liste.push({ nom: t('Sur la piste des chantiers'), quoi: t("Retrouver tous les chantiers d'une antenne"), n: piste.n, sur: piste.sur });
@@ -335,13 +365,17 @@ function mur(points, objectif) {
   briques.slice().sort((a, b) => a.ordre - b.ordre).slice(0, tombees).forEach(b => { b.out = true; });
   const pct = Math.round(part * 100);
   return `<svg class="mur" viewBox="0 0 600 240" role="img" aria-label="${esc(t('Le mur : {0} % est tombé', pct))}">
-    <rect class="ciel" width="600" height="240"/><text class="mot" x="300" y="158" textLength="${Math.min(520, 110 * Math.max(2, C.mur.mot.length))}" lengthAdjust="spacingAndGlyphs">${esc(C.mur.mot.toUpperCase())}</text>
+    <rect class="ciel" width="600" height="240"/>${MURIMG ? (() => { const k = C.mur.cadre && C.mur.cadre.length === 4 ? C.mur.cadre : [0, 0, 100, 100], i = MURIMG;
+      return `<svg width="600" height="240" viewBox="${i.w * k[0] / 100} ${i.h * k[1] / 100} ${i.w * k[2] / 100} ${i.h * k[3] / 100}" preserveAspectRatio="xMidYMid slice"><image href="${esc(i.src)}" width="${i.w}" height="${i.h}"/></svg><text class="mot petit" x="588" y="228">${esc(C.mur.mot.toUpperCase())}</text>`; })()
+      : `<text class="mot" x="300" y="158" textLength="${Math.min(520, 110 * Math.max(2, C.mur.mot.length))}" lengthAdjust="spacingAndGlyphs">${esc(C.mur.mot.toUpperCase())}</text>`}
     ${briques.filter(b => !b.out).map(b => `<rect class="b${b.ton}" x="${b.x}" y="${b.y}" width="${b.w}" height="${H}"/>`).join('')}</svg>`;
 }
 const enListe = noms => (noms.length < 2 ? noms.join('') : noms.slice(0, -1).join(', ') + ' ' + t('et') + ' ' + noms[noms.length - 1]);
 const motBinome = st => (st === 'confirmé' ? t('confirmé') : st === 'décliné' ? t("n'a pas confirmé") : t('en attente de sa confirmation'));
 const bravoDe = g => (g.mienne ? `<span class="bravo mine num">${pl(g.bravos, 'bravo')}</span>`
   : `<button type="button" class="bravo${g.moi ? ' on' : ''}" data-act="bravo" data-v="${esc(g.id)}" aria-pressed="${g.moi ? 'true' : 'false'}" aria-label="${t('Applaudir cette photo')}">${t('Bravo')} <span class="num">${g.bravos}</span></button>`);
+
+const vedette = (x, titre) => (!x ? '' : `<figure class="vedette">${photoBox((A[x.action] || {}).niveau || 1, x.image, t('Photo de {0}', x.pseudo), x.id, x.pseudo + ' · ' + titreDe(x))}<figcaption><span class="q-nom">${titre}</span><strong>${esc(x.pseudo)}</strong><span class="muted">${esc(titreDe(x))}</span><span class="num">${pl(x.bravos, 'bravo')}</span></figcaption></figure>`);
 
 /* ---------- vues ---------- */
 const VIEWS = {
@@ -357,7 +391,7 @@ const VIEWS = {
         <div class="small">${next ? t('Encore {0} avant « {1} »', pl(next.seuil - p, 'point'), esc(next.nom)) : t('Dernier palier atteint')} · ${t('{0} sur {1}', pl(count('ok'), 'haut fait validé', 'hauts faits validés'), C.actions.length)}${count('pending') ? ' · ' + t('{0} en attente', count('pending')) : ''}${serie().enCours > 1 ? ' · ' + t('série de {0} mois', serie().enCours) : ''}</div></div>
       </section>`;
     }
-    html += blocInvitations() + blocQuetes();
+    html += blocInvitations() + blocQuetes() + blocEvenements();
     const stF = { all: t('Tous'), todo: t('À faire'), pending: t('En attente'), ok: t('Validés') };
     if (!E) filtre.st = 'all';
     html += `<div class="filters" role="search" aria-label="${t('Filtrer les défis')}">
@@ -410,6 +444,19 @@ const VIEWS = {
     return html;
   } },
 
+  photos: { get label() { return t('Photos'); }, prive: true, render() {
+    if (!COLL) { charger('collectif', j => { COLL = j.collectif; }); return `<div class="section"><h2>${t('Photothèque')}</h2><p class="muted">${t('Chargement…')}</p></div>`; }
+    const c = COLL, pdm = c.photoDuMois || {};
+    return `<div class="section"><h2>${t('Photothèque')}</h2><p class="lead">${t("Les photos des défis, partagées par les bénévoles. Un bravo par photo : la plus applaudie devient la photo du mois.")}</p></div>
+    ${pdm.precedent || pdm.courant ? `<section class="section"><h3>${t('Photo du mois')}</h3>
+      <div class="vedettes">${vedette(pdm.precedent, pdm.precedent ? t('Photo du mois : {0}', nomMois(pdm.precedent.mois)) : '')}${vedette(pdm.courant, t('En tête ce mois-ci'))}</div>
+      <p class="small muted">${t('Applaudis tes photos préférées ci-dessous : la plus applaudie du mois arrive ici.')}</p></section>` : ''}
+    <section class="section"><h3>${t('Toutes les photos')}</h3>
+      <p class="small muted">${t("Les dernières photos validées dont l'auteur·ice a autorisé la réutilisation. Un bravo par photo : la plus applaudie devient la photo du mois.")}</p>
+      ${c.galerie.length ? `<div class="photos">${c.galerie.map(g => `<figure class="photo">${photoBox((A[g.action] || {}).niveau || 1, g.image, t('Photo de {0}', g.pseudo), g.id, g.pseudo + ' · ' + titreDe(g))}<figcaption><strong>${esc(g.pseudo)}</strong> · ${fmt(g.date)}<br><span class="muted">${esc(titreDe(g))}</span><br>${bravoDe(g)}</figcaption></figure>`).join('')}</div>` : `<p class="muted">${t('Pas encore de photo partagée.')}</p>`}
+    </section>`;
+  } },
+
   profil: { get label() { return t('Profil'); }, prive: true, render() {
     const p = E.points, i = palier(p), moi = E.moi;
     const done = mesValides().sort((x, y) => E.miens[y].date.localeCompare(E.miens[x].date));
@@ -421,7 +468,8 @@ const VIEWS = {
       return `<article class="fav l${A[id].niveau}">${stamp(id)}<p class="t">${esc(A[id].titre)}</p><p class="small muted">${esc(E.miens[id].note)}</p><button type="button" class="link small" data-act="fav" data-v="${esc(id)}">${t('Retirer des favoris')}</button></article>`;
     }).join('');
     return `
-    <section class="who"><div class="avatar" aria-hidden="true">${esc(moi.pseudo.slice(0, 1).toUpperCase())}</div>
+    <section class="who"><div class="portrait">${portraitDe(moi.photo, moi.pseudo)}
+        <input type="file" id="p-photo" accept="image/*" hidden><button type="button" class="link small" data-act="portrait">${moi.photo ? t('Changer') : t('Ajouter une photo')}</button>${moi.photo ? `<button type="button" class="link small" data-act="portrait-oter">${t('Retirer')}</button>` : ''}</div>
       <div><h2>${esc(moi.pseudo)}</h2><p class="muted">${t('Antenne {0}', esc(moi.antenne))}${moi.delegation ? ' · ' + esc(moi.delegation) : ''}${moi.role === 'referent' ? ' · ' + t('référent·e') : moi.role === 'salarie' ? ' · ' + t('équipe salariée') : ''}</p>
       <p><strong class="num">${pl(p, 'point')}</strong> · ${esc(C.paliers[i].nom)}${gagnes.length ? ` · ${pl(gagnes.length, 'badge')}` : ''}${s.enCours > 1 ? ' · ' + t('série de {0} mois', s.enCours) : ''}</p></div>
     </section>
@@ -443,11 +491,17 @@ const VIEWS = {
         return `<div class="row l${a.niveau}"><span><span class="t">${esc(a.titre)}</span><span class="hint">${fmtLong(m.date)} · ${pl(m.points, 'point')} · <button type="button" class="link" data-act="fav" data-v="${esc(id)}">${on ? t('Retirer des favoris') : t('Épingler en favori')}</button></span></span>${stamp(id)}</div>`; }).join('')}</div>`
         : `<p class="muted">${t('Rien pour l\'instant. Va voir les <a href="#defis">défis</a> !')}</p>`}
     </section>
+    <section class="section cec"><h3>${t('Ton bénévolat peut aussi te former')}</h3>
+      <p>${t("Avec le Compte d'engagement citoyen (CEC), certaines missions bénévoles te font gagner des droits à la formation, crédités sur ton Compte personnel de formation (CPF). Valorise ton engagement : déclare tes heures de bénévolat, sous conditions, sur Le Compte Bénévole.")}</p>
+      <div class="acts"><a class="btn" href="https://lecomptebenevole.associations.gouv.fr/" target="_blank" rel="noopener">${t('Valoriser mon bénévolat')}<span aria-hidden="true"> ↗</span></a></div>
+    </section>
     <section class="section"><h3>${t('Mes réglages')}</h3>
       <form id="f-profil" class="section" style="max-width:480px">
         <div class="field"><label for="p-pseudo">${t('Pseudo')}</label><input type="text" id="p-pseudo" required minlength="2" maxlength="24" value="${esc(moi.pseudo)}"></div>
         <div class="field"><label for="p-antenne">${t('Antenne')}</label><select id="p-antenne" required>${optionsAntennes(moi.antenne)}</select></div>
         <label class="check" for="p-visible"><input type="checkbox" id="p-visible" ${moi.visible ? 'checked' : ''}><span>${t('<strong>Profil visible par les autres bénévoles</strong><br><span class="muted">Décoché, seul·es toi et les référent·es voient tes hauts faits.</span>')}</span></label>
+        <label class="check" for="p-rappels"><input type="checkbox" id="p-rappels" ${moi.rappels ? 'checked' : ''}><span>${t("<strong>Me prévenir par e-mail</strong><br><span class=\"muted\">Un message une semaine avant les événements de mon antenne et les événements nationaux.</span>")}</span></label>
+        ${moi.photo && !moi.visible ? `<p class="small muted">${t('Ta photo de profil ne se voit que si ton profil est visible.')}</p>` : ''}
         <div class="acts"><button type="submit" class="btn pri">${t('Enregistrer')}</button><button type="button" class="btn" data-act="logout">${t('Me déconnecter')}</button></div>
       </form>
     </section>`;
@@ -455,12 +509,11 @@ const VIEWS = {
 
   collectif: { get label() { return t('Collectif'); }, prive: true, render() {
     if (!COLL) { charger('collectif', j => { COLL = j.collectif; }); return `<div class="section"><h2>${t('Tout Concordia')}</h2><p class="muted">${t('Chargement…')}</p></div>`; }
-    const c = COLL, obj = C.objectif, pdm = c.photoDuMois || {};
+    const c = COLL, obj = C.objectif;
     const pct = obj.points ? Math.min(100, Math.round(c.points / obj.points * 100)) : 0;
     const antennes = c.antennes || [];
     const max = Math.max(1, ...antennes.map(a => a.points + a.soutien));
     const aSoutenir = c.points > 0 ? antennes.filter(a => a.points + a.soutien === 0).map(a => a.nom) : [];
-    const vedette = (x, titre) => (!x ? '' : `<figure class="vedette">${photoBox((A[x.action] || {}).niveau || 1, x.image, t('Photo de {0}', x.pseudo), x.id, x.pseudo + ' · ' + titreDe(x))}<figcaption><span class="q-nom">${titre}</span><strong>${esc(x.pseudo)}</strong><span class="muted">${esc(titreDe(x))}</span><span class="num">${pl(x.bravos, 'bravo')}</span></figcaption></figure>`);
     return `<div class="section"><h2>${t('Tout Concordia')}</h2><p class="lead">${t("Les points de chacun·e s'additionnent dans un compteur national, qui repart de zéro à chaque saison.")}</p></div>
     <div class="tiles">
       <div class="tile"><div class="v num">${nf(c.points)}</div><div class="k">${t(c.points > 1 ? 'points gagnés ensemble cette saison' : 'point gagné ensemble cette saison')}</div></div>
@@ -473,9 +526,7 @@ const VIEWS = {
       <p class="num"><strong>${t('{0} sur {1}', nf(c.points), nf(obj.points) + ' ' + t(obj.points > 1 ? 'points' : 'point'))}</strong>, ${t('soit {0} % du mur', pct)}</p>
       ${C.recompenses.length ? `<ol class="etapes">${C.recompenses.map(r => `<li class="${c.points >= r.seuil ? 'ok' : ''}"><b class="num">${nf(r.seuil)}</b><span>${esc(r.texte)}</span><span class="small num">${c.points >= r.seuil ? t('Atteint !') : t('encore {0}', pl(r.seuil - c.points, 'point'))}</span></li>`).join('')}</ol>` : ''}
     </section>` : ''}
-    ${pdm.precedent || pdm.courant ? `<section class="section"><h3>${t('Photo du mois')}</h3>
-      <div class="vedettes">${vedette(pdm.precedent, pdm.precedent ? t('Photo du mois : {0}', nomMois(pdm.precedent.mois)) : '')}${vedette(pdm.courant, t('En tête ce mois-ci'))}</div>
-      <p class="small muted">${t('Applaudis tes photos préférées dans la photothèque, plus bas : la plus applaudie du mois arrive ici.')}</p></section>` : ''}
+    <p><a class="btn" href="#photos">${t('Voir la photothèque et la photo du mois')}</a></p>
     <section class="section"><h3>${t('Dernières nouvelles')}</h3>
       ${(c.fil || []).length ? `<ol class="fil">${c.fil.map(f => { const niv = (A[f.action] || {}).niveau || 1;
         return `<li class="l${niv}"><span class="dot" aria-hidden="true">${niv}</span><span><strong>${f.pseudo ? esc(f.pseudo) : t('Un·e bénévole')}${f.avec ? ' ' + t('avec {0}', esc(f.avec)) : ''}</strong> <span class="muted">· ${esc(f.antenne)} · ${fmt(f.date)}</span><br>${esc(titreDe(f))}${f.quete ? ` <span class="pill yes">${esc(f.quete)}</span>` : ''}</span></li>`; }).join('')}</ol>` : `<p class="muted">${t("Rien pour l'instant : le premier haut fait validé apparaîtra ici.")}</p>`}
@@ -485,20 +536,18 @@ const VIEWS = {
       <div class="rank">${antennes.map(a => { const me = a.nom === E.moi.antenne, tout = a.points + a.soutien;
         return `<span class="${me ? 'mine' : ''}">${esc(a.nom)}${me ? ' ' + t('(la tienne)') : ''}<span class="ant">${esc(a.delegation)}${a.soutien ? ' · ' + t('dont {0} grâce aux autres antennes', a.soutien) : ''}</span></span><span><span class="b" style="display:block;width:${Math.round(tout / max * 100)}%"></span></span><span class="num ${me ? 'mine' : ''}">${nf(tout)}</span>`; }).join('')}</div>
     </section>
-    <section class="section"><h3>${t('Photothèque')}</h3>
-      <p class="small muted">${t("Les dernières photos validées dont l'auteur·ice a autorisé la réutilisation. Un bravo par photo : la plus applaudie devient la photo du mois.")}</p>
-      ${c.galerie.length ? `<div class="photos">${c.galerie.map(g => `<figure class="photo">${photoBox((A[g.action] || {}).niveau || 1, g.image, t('Photo de {0}', g.pseudo), g.id, g.pseudo + ' · ' + titreDe(g))}<figcaption><strong>${esc(g.pseudo)}</strong> · ${fmt(g.date)}<br><span class="muted">${esc(titreDe(g))}</span><br>${bravoDe(g)}</figcaption></figure>`).join('')}</div>` : `<p class="muted">${t('Pas encore de photo partagée.')}</p>`}
-    </section>
     <section class="section"><h3>${t('Les bénévoles')}</h3>
       ${c.benevoles.length ? `<div class="people">${c.benevoles.map(b => { const fav = b.favoris.filter(id => A[id]);
-        return `<article class="person"><h3>${esc(b.pseudo)}</h3><p class="small muted">${t('Antenne {0}', esc(b.antenne))}</p><p class="small"><strong class="num">${pl(b.points, 'point')}</strong> · ${esc(C.paliers[palier(b.points)].nom)}</p>${fav.length ? `<ul>${fav.map(id => `<li>${esc(A[id].titre)}</li>`).join('')}</ul>` : ''}</article>`; }).join('')}</div>` : `<p class="muted">${t("Personne n'a encore de haut fait validé.")}</p>`}
+        return `<article class="person">${b.photo ? `${portraitDe(b.photo, b.pseudo, 'mini')}${estReferent() ? `<button type="button" class="link small" data-act="portrait-retirer" data-v="${esc(b.pseudo)}">${t('Retirer cette photo')}</button>` : ''}` : ''}<h3>${esc(b.pseudo)}</h3><p class="small muted">${t('Antenne {0}', esc(b.antenne))}</p><p class="small"><strong class="num">${pl(b.points, 'point')}</strong> · ${esc(C.paliers[palier(b.points)].nom)}</p>${fav.length ? `<ul>${fav.map(id => `<li>${esc(A[id].titre)}</li>`).join('')}</ul>` : ''}</article>`; }).join('')}</div>` : `<p class="muted">${t("Personne n'a encore de haut fait validé.")}</p>`}
     </section>`;
   } },
 
   validation: { get label() { return t('Validation'); }, prive: true, referent: true, render() {
     if (!FILE) { charger('file', j => { poserFile(j.file); }); return `<div class="section"><h2>${t('À valider')}</h2><p class="muted">${t('Chargement…')}</p></div>`; }
     return `<div class="section"><h2>${t('À valider')}</h2><p class="lead">${FILE.length ? t('{0} en attente. Un clic suffit : les points sont crédités et le tampon apparaît dans le carnet de la personne.', pl(FILE.length, 'demande')) : t('Aucune demande en attente. Beau travail.')}</p></div>
-    <div class="queue">${FILE.map(x => { const niv = (A[x.action] || {}).niveau || 1;
+    ${E.moi.national ? `<div class="field" style="max-width:320px"><label for="v-antenne">${t('Antenne')}</label><select id="v-antenne"><option value="">${t('Toutes les antennes')}</option>${optionsAntennes(filtreFile)}</select></div>`
+      : `<p class="small muted">${t("Tu vois les demandes de l'antenne {0} et les défis réalisés chez elle. L'équipe salariée valide pour toutes les antennes.", esc(E.moi.antenne))}</p>`}
+    <div class="queue">${FILE.filter(x => !filtreFile || x.antenne === filtreFile || x.lieu === filtreFile).map(x => { const niv = (A[x.action] || {}).niveau || 1;
       const bloque = x.mien ? t("C'est ta demande : un·e autre référent·e doit la valider.") : x.reserve ? t("Seule l'équipe salariée valide ce haut fait.") : '';
       return `<article class="sub l${niv}">${photoBox(niv, x.image, t('Photo envoyée par {0}', x.pseudo), x.id, x.pseudo + ' · ' + titreDe(x))}<div>
         <p class="meta">${esc(x.pseudo)} · ${t('Antenne {0}', esc(x.antenne))} · ${fmtLong(x.date)}</p>
@@ -524,9 +573,10 @@ function openSheet(id, encore) {
   const a = A[id]; if (!a) return;
   // Défi rejouable (une fois par antenne) : on regarde la demande en cours, et « encore » rouvre le formulaire.
   const m = E && E.miens[id], brut = m ? STATUTS[m.statut] || 'todo' : 'todo', d = $('#sheet');
-  const faites = (m && m.lieux) || [], reste = a.rejouable ? C.antennes.filter(x => !faites.includes(x.antenne)) : [];
-  const st = !a.rejouable ? statusOf(id) : encore && brut === 'ok' && reste.length ? 'todo' : brut;
-  const compte = a.rejouable && E ? `<p class="tip">${t('Ce défi se rejoue dans chaque antenne : chaque rencontre compte et fait avancer ton tour de France.')} <strong class="num">${t('{0} sur {1}', pl(faites.length, 'antenne', 'antennes'), C.antennes.length)}</strong>${faites.length ? ` · ${faites.map(esc).join(', ')}` : ''}</p>` : '';
+  const faites = (m && m.lieux) || [], reste = a.rejouable === 'antenne' ? C.antennes.filter(x => !faites.includes(x.antenne)) : [];
+  const ceMois = new Date().toISOString().slice(0, 7), rejouer = a.rejouable === 'mois' ? !!m && brut === 'ok' && S7(m.date) < ceMois : reste.length > 0;
+  const st = !a.rejouable ? statusOf(id) : encore && brut === 'ok' && rejouer ? 'todo' : brut;
+  const compte = a.rejouable === 'mois' && E ? `<p class="tip">${t('Ce défi se rejoue chaque mois : les points comptent la première fois, et ta persévérance débloque des badges.')}${m && m.fois ? ` <strong class="num">${pl(m.fois, 'fois', 'fois')}</strong>` : ''}${brut === 'ok' && !rejouer ? ' ' + t('Tu pourras le refaire le mois prochain.') : ''}</p>` : a.rejouable && E ? `<p class="tip">${t('Ce défi se rejoue dans chaque antenne : chaque rencontre compte et fait avancer ton tour de France.')} <strong class="num">${t('{0} sur {1}', pl(faites.length, 'antenne', 'antennes'), C.antennes.length)}</strong>${faites.length ? ` · ${faites.map(esc).join(', ')}` : ''}</p>` : '';
   brouillon = null;
   const fermer = `<button type="button" class="x" data-act="close" aria-label="${t('Fermer')}">×</button>`;
   const head = `<div class="head"><div><div class="lvl">${esc(C.niveaux[a.niveau])} · ${pl(a.points, 'point')}</div><h3 id="sheet-title">${esc(a.titre)}</h3></div>${fermer}</div>`;
@@ -540,7 +590,7 @@ function openSheet(id, encore) {
     body = `<p class="muted">${t('Connecte-toi pour déclarer ce haut fait et gagner {0}.', pl(a.points, 'point'))}</p><div class="acts"><button type="button" class="btn pri" data-act="go-login">${t('Me connecter')}</button></div>`;
   } else if (st === 'ok') {
     body = `<div class="center">${stamp(id, true)}<div><p><strong>${t('Validé le {0}', fmtLong(m.date))}</strong>${m.quete ? ` · ${esc(m.quete)}` : ''}</p>${m.note ? `<p class="muted">« ${esc(m.note)} »</p>` : ''}${duo}${ou}</div></div>${maPhoto(id)}
-      <div class="acts"><button type="button" class="btn pri" data-act="fav" data-v="${esc(id)}">${E.moi.favoris.includes(id) ? t('Retirer des favoris') : t('Épingler en favori sur mon profil')}</button>${reste.length ? `<button type="button" class="btn" data-act="encore" data-v="${esc(id)}">${t('Le refaire dans une autre antenne')}</button>` : ''}</div>`;
+      <div class="acts"><button type="button" class="btn pri" data-act="fav" data-v="${esc(id)}">${E.moi.favoris.includes(id) ? t('Retirer des favoris') : t('Épingler en favori sur mon profil')}</button>${rejouer ? `<button type="button" class="btn" data-act="encore" data-v="${esc(id)}">${a.rejouable === 'mois' ? t('Je l\'ai refait ce mois-ci') : t('Le refaire dans une autre antenne')}</button>` : ''}</div>`;
   } else if (st === 'pending') {
     body = `<div class="center">${stamp(id, true)}<div><p><strong>${t('Envoyé le {0}', fmtLong(m.date))}</strong></p><p class="muted">${t('Un·e référent·e va regarder ta demande. Tu recevras tes points dès la validation.')}</p>${duo}${ou}</div></div>${maPhoto(id)}${m.note ? `<p class="muted">« ${esc(m.note)} »</p>` : ''}
       <div class="acts"><button type="button" class="btn" data-act="withdraw" data-v="${esc(id)}">${t('Retirer ma demande')}</button></div>`;
@@ -556,7 +606,7 @@ function openSheet(id, encore) {
           <div id="f-prev"></div></div>
         <div class="field"><label for="f-note">${t('Raconte en une phrase')}</label><textarea id="f-note" rows="2" maxlength="300" placeholder="${t('Où, quand, avec qui ?')}">${st === 'refused' ? esc(m.note) : ''}</textarea></div>
         <div class="duo">
-          <div class="field"><label for="f-lieu">${t('Dans quelle antenne ?')}</label><select id="f-lieu"${a.rejouable ? ' required' : ''}>${a.rejouable ? `<option value="">${t('Choisis une antenne')}</option>${reste.map(x => `<option${x.antenne === lieu ? ' selected' : ''}>${esc(x.antenne)}</option>`).join('')}` : `<option value="">${t('Ailleurs ou en ligne')}</option>${optionsAntennes(lieu)}`}</select></div>
+          <div class="field"><label for="f-lieu">${t('Dans quelle antenne ?')}</label><select id="f-lieu"${a.rejouable === 'antenne' ? ' required' : ''}>${a.rejouable === 'antenne' ? `<option value="">${t('Choisis une antenne')}</option>${reste.map(x => `<option${x.antenne === lieu ? ' selected' : ''}>${esc(x.antenne)}</option>`).join('')}` : `<option value="">${t('Ailleurs ou en ligne')}</option>${optionsAntennes(lieu)}`}</select></div>
           <div class="field"><label for="f-avec">${a.binome === 'autre' ? t("Avec qui ? Le pseudo d'un·e bénévole d'une autre antenne") : a.binome ? t('Avec qui ? Son pseudo') : t('En binôme ? Son pseudo (facultatif)')}</label><input type="text" id="f-avec" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false"${a.binome ? ' required' : ''} value="${st === 'refused' ? esc(m.avec) : ''}"></div>
         </div>
         ${a.binome ? `<p class="small muted">${t('Ce défi se fait à deux : ton binôme le confirmera d\'un clic dans son carnet.')}</p>` : ''}
@@ -657,6 +707,9 @@ document.addEventListener('click', async e => {
       case 'approve': { const x = FILE.find(f => f.id === v); poserFile((await api('decider', { id: v, decision: 'valider' })).file); COLL = null; toast(t('Validé : +{0} pour {1}', pl(x.points, 'point'), x.pseudo)); break; }
       case 'ask': openAsk(v); return;
       case 'encore': openSheet(v, true); return;
+      case 'portrait': $('#p-photo').click(); return;
+      case 'portrait-oter': prendreEtat(await api('photoProfil', { image: '' })); COLL = null; toast(t('Photo retirée')); break;
+      case 'portrait-retirer': await api('retirerPortrait', { pseudo: v }); COLL = null; toast(t('Photo retirée')); break;
       case 'duo-oui': case 'duo-non': { const oui = el.dataset.act === 'duo-oui'; prendreEtat(await api('binome', { id: v, reponse: oui ? 'oui' : 'non' })); toast(oui ? t('Binôme confirmé, merci !') : t("C'est noté : tu n'y étais pas")); break; }
       case 'profil-public': prendreEtat(await api('profil', { pseudo: E.moi.pseudo, antenne: E.moi.antenne, visible: true })); d.close(); toast(t('Ton profil est maintenant public')); break;
       case 'bravo': { const j = await api('bravo', { id: v }); const pdm = (COLL && COLL.photoDuMois) || {};
@@ -683,6 +736,17 @@ function filtrer(e) {
 document.addEventListener('input', filtrer);
 document.addEventListener('change', filtrer);
 document.addEventListener('change', async e => {
+  if (e.target.id === 'v-antenne') { filtreFile = e.target.value; render(); return; }
+  if (e.target.id === 'p-photo') {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const img = await lireImage(f), c = document.createElement('canvas'), g = c.getContext('2d'), cote = Math.min(img.naturalWidth, img.naturalHeight);
+      c.width = c.height = 160; g.drawImage(img, (img.naturalWidth - cote) / 2, (img.naturalHeight - cote) / 2, cote, cote, 0, 0, 160, 160);
+      let q = 0.8, v = c.toDataURL('image/jpeg', q); while (v.length > 28000 && q > 0.3) { q -= 0.1; v = c.toDataURL('image/jpeg', q); }
+      prendreEtat(await api('photoProfil', { image: v })); COLL = null; toast(t('Photo de profil enregistrée')); render();
+    } catch (x) { toast(x && x.message && !/decode/i.test(x.message) ? x.message : t('Photo illisible sur cet appareil. Essaie un fichier JPEG ou PNG.')); }
+    return;
+  }
   if (e.target.id !== 'f-photo' && e.target.id !== 'f-cam') return;
   const f = e.target.files[0], box = $('#f-prev');
   if (!f) return;                      // choix annulé : on garde la photo déjà prête
@@ -725,8 +789,8 @@ document.addEventListener('submit', async e => {
       poserFile((await api('decider', { id: f.dataset.id, decision: 'preciser', message: $('#a-msg').value.trim() })).file);
       $('#sheet').close(); toast(t('Demande de précisions envoyée')); render();
     } else if (f.id === 'f-profil') {
-      prendreEtat(await api('profil', { pseudo: $('#p-pseudo').value, antenne: $('#p-antenne').value, visible: $('#p-visible').checked }));
-      toast(t('Profil enregistré')); render();
+      prendreEtat(await api('profil', { pseudo: $('#p-pseudo').value, antenne: $('#p-antenne').value, visible: $('#p-visible').checked, rappels: $('#p-rappels').checked }));
+      COLL = null; toast(t('Profil enregistré')); render();
     } else if (f.classList.contains('devine')) {
       const champ = f.querySelector('input'), j = await api('deviner', { chantier: f.dataset.id, reponse: champ.value });
       if (j.juste) { prendreEtat(j); toast(t('Bravo, c\'est bien {0} !', j.trouves[f.dataset.id].nom)); render(); }
@@ -768,7 +832,7 @@ async function demarrer() {
     if (!C) { $('#view').innerHTML = `<div class="notice"><h2>${t('Le carnet ne répond pas')}</h2><p>${esc(x.message)}</p><button type="button" class="btn pri" onclick="location.reload()">${t('Réessayer')}</button></div>`; return; }
     toast(x.message);
   }
-  render(); inviterProfilPublic();
+  render(); inviterProfilPublic(); rappelerVote();
 }
 demarrer();
 })();

@@ -8,7 +8,7 @@ const FUSEAU = 'Europe/Paris';
 const NOMS = {
   actions: 'Actions', parcours: 'Parcours', quetes: 'Quêtes', paliers: 'Paliers', recompenses: 'Récompenses',
   antennes: 'Antennes', chantiers: 'Chantiers', reglages: 'Réglages',
-  benevoles: 'Bénévoles', hautsfaits: 'Hauts faits', bravos: 'Bravos', grilles: 'Bingo', trouvailles: 'Chantiers trouvés',
+  benevoles: 'Bénévoles', hautsfaits: 'Hauts faits', bravos: 'Bravos', grilles: 'Bingo', trouvailles: 'Chantiers trouvés', evenements: 'Événements',
   vignettes: 'Vignettes', sessions: 'Sessions'
 };
 // Un parcours réunit jusqu'à 8 défis ; le site les regroupe par niveau.
@@ -19,12 +19,13 @@ const COLONNES = {
   actions: ['id', 'niveau', 'points', 'titre', 'actif', 'lien', 'texte_lien', 'debut', 'fin', 'binome', 'titre_en', 'texte_lien_en', 'rejouable'],
   parcours: ['nom'].concat(ETAPES, ['regle', 'nom_en']),
   quetes: ['nom', 'action', 'debut', 'fin', 'bonus', 'nom_en'],
+  evenements: ['titre', 'date', 'antenne', 'lien', 'titre_en', 'rappel_envoye'],
   paliers: ['seuil', 'nom', 'nom_en'],
   recompenses: ['seuil', 'recompense', 'recompense_en'],
   antennes: ['antenne', 'delegation', 'lat', 'lon'],
   chantiers: ['id', 'antenne', 'nom', 'lieu', 'lat', 'lon', 'indice', 'autres_reponses', 'indice_en'],
   reglages: ['cle', 'valeur'],
-  benevoles: ['email', 'pseudo', 'antenne', 'role', 'visible', 'favoris', 'inscrit_le', 'mot_de_passe', 'parrain'],
+  benevoles: ['email', 'pseudo', 'antenne', 'role', 'visible', 'favoris', 'inscrit_le', 'mot_de_passe', 'parrain', 'photo', 'rappels'],
   hautsfaits: ['id', 'date', 'email', 'pseudo', 'antenne', 'action', 'titre', 'points', 'statut', 'note', 'photo',
     'reutilisable', 'decide_par', 'decide_le', 'message', 'quete', 'lieu', 'avec', 'avec_statut'],
   bravos: ['photo', 'email', 'date'],
@@ -37,9 +38,11 @@ const ROLES = ['bénévole', 'référent·e', 'salarié·e'];
 const STATUT = { attente: 'en attente', valide: 'validé', preciser: 'à préciser', retire: 'retiré' };
 const DOSSIERS = { attente: 'En attente', reutilisables: 'Validées, réutilisables', preuves: 'Validées, preuve seulement' };
 const PREFIXE_IMAGE = 'data:image/jpeg;base64,';
+const PORTRAIT_MAX = 30000;        // caractères : la photo de profil est une petite image, rangée dans le Sheet
+const RAPPEL_JOURS = 7;             // un événement est rappelé par e-mail une semaine avant
 const POIDS_MAX_PHOTO = 3500000;   // octets ; au-delà, on montre l'aperçu
 const ACTION_REFERENT = 'referent';
-const ONGLETS_AJOUTES = ['quetes', 'recompenses', 'chantiers', 'grilles', 'bravos', 'trouvailles'];   // créés tout seuls s'ils manquent
+const ONGLETS_AJOUTES = ['quetes', 'recompenses', 'chantiers', 'grilles', 'bravos', 'trouvailles', 'evenements'];   // créés tout seuls s'ils manquent
 const BONUS_MAX = 20;
 const DOMAINE_PAR_DEFAUT = 'concordia.fr';
 const BINOME = { invite: 'invité', confirme: 'confirmé', decline: 'décliné' };
@@ -203,10 +206,14 @@ const API = {
       const deja = lire('hautsfaits').filter(function (h) {
         return h.email === b.email && S(h.action) === id && h.statut !== STATUT.retire;
       });
-      if (regleRejouable(a.rejouable)) {                                 // une fois par antenne : il faut dire laquelle
+      const rejeu = regleRejouable(a.rejouable), dejaValide = deja.some(function (h) { return h.statut === STATUT.valide; });
+      if (rejeu === 'mois') {                                            // une fois par mois
+        const ceMois = aujourdhui().slice(0, 7);
+        if (deja.some(function (h) { return h.statut === STATUT.valide && (S(h.decide_le) || S(h.date)).slice(0, 7) === ceMois; })) throw refus('Tu as déjà validé ce défi ce mois-ci. Reviens le mois prochain !');
+      } else if (rejeu) {                                                // une fois par antenne : il faut dire laquelle
         if (!lieu) throw refus('Indique dans quelle antenne tu as réalisé ce défi.');
         if (deja.some(function (h) { return h.statut === STATUT.valide && S(h.lieu) === lieu; })) throw refus('Tu as déjà validé ce défi dans cette antenne.');
-      } else if (deja.some(function (h) { return h.statut === STATUT.valide; })) throw refus('Tu as déjà validé ce haut fait.');
+      } else if (dejaValide) throw refus('Tu as déjà validé ce haut fait.');
       if (deja.some(function (h) { return h.statut === STATUT.attente; })) throw refus('Ta demande est déjà en attente.');
       const ancien = deja.find(function (h) { return h.statut === STATUT.preciser; });
       const jourJ = aujourdhui(), debut = dateDe(a.debut), fin = dateDe(a.fin);   // défi daté : une fête, un événement
@@ -229,10 +236,11 @@ const API = {
       };
       if (ancien) modifier('hautsfaits', ancien._ligne, champs);
       else {
-        const quete = quetesActives().find(function (q) { return q.action === id; });   // bonus fixé le jour de la déclaration
+        const redite = rejeu === 'mois' && dejaValide;                    // rejoué : pour le badge, sans nouveaux points
+        const quete = redite ? null : quetesActives().find(function (q) { return q.action === id; });   // bonus fixé le jour de la déclaration
         ajouter('hautsfaits', Object.assign({
           id: hid, email: b.email, pseudo: b.pseudo, antenne: b.antenne, action: id,
-          titre: S(a.titre), points: (Number(a.points) || 0) + (quete ? quete.bonus : 0), quete: quete ? quete.nom : ''
+          titre: S(a.titre), points: redite ? 0 : (Number(a.points) || 0) + (quete ? quete.bonus : 0), quete: quete ? quete.nom : ''
         }, champs));
       }
       return etatDe(b);
@@ -275,8 +283,33 @@ const API = {
         pseudo: pseudoValide(req.pseudo, b.email), antenne: antenneValide(req.antenne),
         visible: req.visible ? 'oui' : 'non'
       };
+      if ('rappels' in req) champs.rappels = req.rappels ? 'oui' : 'non';
       modifier('benevoles', b._ligne, champs);
       return etatDe(Object.assign(b, champs));
+    });
+  },
+
+  // Photo de profil : une petite image carrée, préparée par le site. Vide = on la retire.
+  photoProfil: function (req) {
+    const b = utilisateur(req);
+    const image = S(req.image);
+    if (image && (image.indexOf(PREFIXE_IMAGE) !== 0 || image.length > PORTRAIT_MAX)) throw refus('Photo trop lourde ou illisible.');
+    return verrou(function () {
+      modifier('benevoles', b._ligne, { photo: image });
+      b.photo = image;
+      return etatDe(b);
+    });
+  },
+
+  // Un·e référent·e retire une photo de profil qui pose problème.
+  retirerPortrait: function (req) {
+    const b = utilisateur(req);
+    exigerReferent(b);
+    return verrou(function () {
+      const cible = parPseudo(req.pseudo);
+      if (!cible) throw refus('Aucun carnet ne porte ce pseudo.');
+      modifier('benevoles', cible._ligne, { photo: '' });
+      return {};
     });
   },
 
@@ -321,6 +354,7 @@ const API = {
       const h = lire('hautsfaits').find(function (x) { return S(x.id) === id; });
       if (!h || h.statut !== STATUT.attente) throw refus("Cette demande n'est plus en attente.");
       if (h.email === b.email) throw refus('Tu ne peux pas valider ta propre demande.');
+      if (!peutValider(b, h)) throw refus("Cette demande concerne une autre antenne : c'est à ses référent·es ou à l'équipe salariée de la valider.");
       if (S(h.action) === ACTION_REFERENT && !estSalarie(b)) throw refus("Seule l'équipe salariée valide ce haut fait.");
       if (valider) {
         modifier('hautsfaits', h._ligne, { statut: STATUT.valide, decide_par: b.pseudo, decide_le: aujourdhui(), message: '' });
@@ -426,7 +460,7 @@ const API = {
       };
     };
     const galerie = valides.filter(function (h) { return estOui(h.reutilisable) && h.photo && vig[S(h.id)]; })
-      .sort(function (x, y) { return S(y.decide_le).localeCompare(S(x.decide_le)); }).slice(0, 12).map(enPhoto);
+      .sort(function (x, y) { return S(y.decide_le).localeCompare(S(x.decide_le)); }).slice(0, 30).map(enPhoto);
     // Photo du mois : la plus applaudie parmi celles validées ce mois-ci, et la lauréate du mois dernier.
     const laur = laureats(valides, bravos), ceMois = aujourdhui().slice(0, 7), avant = moisPrecedent(ceMois);
     const enLaureate = function (mois) {
@@ -446,7 +480,7 @@ const API = {
         };
       });
     const visibles = ben.filter(function (x) { return estOui(x.visible) && pointsDe[x.email]; })
-      .map(function (x) { return { pseudo: S(x.pseudo), antenne: S(x.antenne), points: pointsDe[x.email], favoris: liste(x.favoris) }; })
+      .map(function (x) { return { pseudo: S(x.pseudo), antenne: S(x.antenne), points: pointsDe[x.email], favoris: liste(x.favoris), photo: portrait(x) }; })
       .sort(function (x, y) { return x.pseudo.localeCompare(y.pseudo); });
     return {
       collectif: {
@@ -490,6 +524,7 @@ function laConfig() {
         binome: regleBinome(a.binome), rejouable: regleRejouable(a.rejouable)
       };
     }),
+    evenements: evenementsAVenir().map(function (e) { return { titre: en ? e.titreEn || e.titre : e.titre, date: e.date, antenne: e.antenne, lien: e.lien }; }),
     quetes: quetesActives().map(function (q) { return { nom: en ? q.nomEn || q.nom : q.nom, action: q.action, debut: q.debut, fin: q.fin, bonus: q.bonus }; }),
     parcours: lire('parcours').filter(function (p) { return S(p.nom); }).map(function (p) {
       return {
@@ -511,7 +546,10 @@ function laConfig() {
       points: recompenses.length ? recompenses[recompenses.length - 1].seuil : Number(r.objectif_points) || 0,
       titre: reg('objectif_titre')
     },
-    mur: { titre: reg('mur_titre', 'Le mur qui nous sépare de la paix', 'The wall between us and peace'), mot: reg('mur_mot', 'Paix', 'Peace').slice(0, 12) },
+    mur: { titre: reg('mur_titre', 'Le mur qui nous sépare de la paix', 'The wall between us and peace'), mot: reg('mur_mot', 'Paix', 'Peace').slice(0, 12),
+      // Photo révélée derrière le mur : un fichier du site (« mur.jpg ») ou une adresse https ; cadre = gauche, haut, largeur, hauteur en %.
+      photo: /^(https:\/\/[^\s<>"']+|[\w.-]+\.(jpe?g|png|webp))$/i.test(reg('mur_photo', '', '')) ? reg('mur_photo', '', '') : '',
+      cadre: reg('mur_photo_cadre', '', '').split(/[\s;,]+/).map(Number).filter(function (n) { return n >= 0 && n <= 100; }).slice(0, 4) },
     recompenses: recompenses,
     saison: laSaison(r.saison_debut),
     chantiers: lesChantiers().map(function (c) {
@@ -538,7 +576,7 @@ function etatDe(b) {
   let points = 0, enAttente = 0, binomes = 0;
   tous.forEach(function (h) {
     if (h.statut === STATUT.valide) aValide[h.email] = true;
-    if (h.statut === STATUT.attente && h.email !== b.email) enAttente++;
+    if (h.statut === STATUT.attente && h.email !== b.email && peutValider(b, h)) enAttente++;
     if (h.avec === b.email && h.statut !== STATUT.retire) {
       if (h.avec_statut === BINOME.invite) {
         invitations.push({ id: S(h.id), pseudo: pseudoDe(h.email) || S(h.pseudo), action: S(h.action), titre: S(h.titre), date: S(h.date) });
@@ -565,6 +603,11 @@ function etatDe(b) {
   // Photo du mois : les mois déjà terminés où ma photo a été la plus applaudie.
   const laur = laureats(tous.filter(function (h) { return h.statut === STATUT.valide; }), null), ceMois = aujourdhui().slice(0, 7);
   const photosDuMois = Object.keys(laur).filter(function (m) { return m < ceMois && laur[m].email === b.email; }).length;
+  // Photos du mois que je n'ai pas encore applaudies (pour le petit rappel de vote).
+  const mesBravos = {}; lire('bravos').forEach(function (x) { if (x.email === b.email) mesBravos[S(x.photo)] = true; });
+  const aApplaudir = tous.filter(function (h) {
+    return h.statut === STATUT.valide && h.email !== b.email && estOui(h.reutilisable) && h.photo && S(h.decide_le).slice(0, 7) === ceMois && !mesBravos[S(h.id)];
+  }).length;
   const trouves = {};
   const chantiers = lesChantiers();
   if (chantiers.length) lire('trouvailles').forEach(function (t) {
@@ -575,10 +618,11 @@ function etatDe(b) {
     moi: {
       pseudo: S(b.pseudo), antenne: S(b.antenne), delegation: a ? S(a.delegation) : '',
       role: estSalarie(b) ? 'salarie' : estReferent(b) ? 'referent' : 'benevole',
-      visible: estOui(b.visible), favoris: liste(b.favoris), inscritLe: S(b.inscrit_le)
+      visible: estOui(b.visible), favoris: liste(b.favoris), inscritLe: S(b.inscrit_le),
+      photo: portrait(b), rappels: estOui(b.rappels), national: estSalarie(b)
     },
     miens: miens, points: points, aValider: estReferent(b) ? enAttente : 0,
-    invitations: invitations, binomes: binomes, photosDuMois: photosDuMois, trouves: trouves,
+    invitations: invitations, binomes: binomes, photosDuMois: photosDuMois, aApplaudir: aApplaudir, trouves: trouves,
     // Parrainage : compte dès le premier haut fait validé de la personne accueillie.
     filleuls: ben.filter(function (x) { return x.parrain === b.email && aValide[x.email]; }).length,
     parraine: !!(S(b.parrain) && aValide[b.email])
@@ -589,7 +633,7 @@ function laFile(b) {
   const vig = indexVignettes();
   const parEmail = {};
   lire('benevoles').forEach(function (x) { parEmail[x.email] = x; });
-  return lire('hautsfaits').filter(function (h) { return h.statut === STATUT.attente; }).map(function (h) {
+  return lire('hautsfaits').filter(function (h) { return h.statut === STATUT.attente && peutValider(b, h); }).map(function (h) {
     return {
       id: S(h.id), date: S(h.date), pseudo: S((parEmail[h.email] || h).pseudo), antenne: S(h.antenne),
       action: S(h.action), titre: S(h.titre), points: Number(h.points) || 0, note: S(h.note), lieu: S(h.lieu),
@@ -674,6 +718,49 @@ function quetesActives() {
     return actifs[q.action] && (!q.debut || q.debut <= jourJ) && (!q.fin || q.fin >= jourJ);
   });
 }
+// Onglet « Événements » : ce qui arrive dans les trois mois. Antenne vide = événement national.
+function evenementsAVenir() {
+  const jourJ = aujourdhui(), limite = jour(new Date(Date.now() + 92 * 86400000));
+  return lire('evenements').map(function (e) {
+    return { titre: S(e.titre).slice(0, 120), titreEn: S(e.titre_en).slice(0, 120), date: dateDe(e.date), antenne: S(e.antenne), lien: lienSur(e.lien), envoye: S(e.rappel_envoye), _ligne: e._ligne };
+  }).filter(function (e) { return e.titre && e.date >= jourJ && e.date <= limite; })
+    .sort(function (x, y) { return x.date.localeCompare(y.date); });
+}
+
+/* Rappels par e-mail. À lancer une fois à la main : « activerRappels » pose un déclencheur quotidien.
+   Chaque matin, « envoyerRappels » écrit aux personnes qui ont coché « rappels » : celles de l'antenne concernée,
+   ou tout le monde pour un événement national. Un événement n'est rappelé qu'une fois. */
+function activerRappels() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'envoyerRappels') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('envoyerRappels').timeBased().everyDays(1).atHour(9).create();
+}
+function envoyerRappels() {
+  _lus = {};
+  const dans = jour(new Date(Date.now() + RAPPEL_JOURS * 86400000));
+  const aRappeler = evenementsAVenir().filter(function (e) { return !e.envoye && e.date <= dans; });
+  if (!aRappeler.length) return 0;
+  const inscrits = lire('benevoles').filter(function (x) { return estOui(x.rappels) && S(x.email); });
+  let envoyes = 0;
+  aRappeler.forEach(function (e) {
+    const pour = inscrits.filter(function (x) { return !e.antenne || S(x.antenne) === e.antenne; });
+    if (MailApp.getRemainingDailyQuota() < pour.length + 20) return;     // on garde de la marge pour les codes de connexion ; on réessaiera demain
+    const quand = Utilities.formatDate(new Date(e.date + 'T12:00:00'), FUSEAU, 'dd/MM/yyyy');
+    pour.forEach(function (x) {
+      MailApp.sendEmail({
+        to: S(x.email), name: "La marelle de l'engagement (Concordia)",
+        subject: 'Bientôt : ' + e.titre + ' (' + quand + ')',
+        body: 'Bonjour ' + S(x.pseudo) + ',\n\n' + e.titre + ', c\'est le ' + quand + (e.antenne ? ", dans l'antenne " + e.antenne : '') + '.\n' +
+          (e.lien ? 'En savoir plus : ' + e.lien + '\n' : '') +
+          "\nPense à ton carnet : c'est peut-être l'occasion de valider un défi !\n\n" +
+          'Pour ne plus recevoir ces rappels, décoche la case dans « Mes réglages », sur ton profil.\n\nL\'équipe Concordia'
+      });
+      envoyes++;
+    });
+    modifier('evenements', e._ligne, { rappel_envoye: aujourdhui() });
+  });
+  return envoyes;
+}
+
 // Date d'une cellule : une vraie date du Sheet, « 2026-12-31 » ou « 31/12/2026 ».
 function dateDe(v) {
   v = S(v);
@@ -703,8 +790,9 @@ function laSaison(reglage) {
   return { debut: debut, nom: chevauche ? a + '-' + (a + 1) : String(a) };
 }
 // Colonne « binome » d'un défi : vide, « oui » (à deux) ou « autre antenne » (avec quelqu'un d'une autre antenne).
-// Colonne « rejouable » d'un défi : vide, ou « antenne » (une fois dans chaque antenne).
-function regleRejouable(v) { return /antenne/i.test(S(v)) ? 'antenne' : ''; }
+// Colonne « rejouable » d'un défi : vide, « antenne » (une fois dans chaque antenne) ou « mois » (une fois par mois,
+// les points ne comptent que la première fois : c'est la persévérance qui est récompensée, par un badge).
+function regleRejouable(v) { return /antenne/i.test(S(v)) ? 'antenne' : /mois/i.test(S(v)) ? 'mois' : ''; }
 function regleBinome(v) { return /autre/i.test(S(v)) ? 'autre' : estOui(v) ? 'oui' : ''; }
 function moisPrecedent(m) {
   const p = m.split('-').map(Number);
@@ -736,6 +824,9 @@ function exigerDroitPhoto(h, b) {
   const libre = h.statut === STATUT.valide && estOui(h.reutilisable);
   if (h.email !== b.email && !estReferent(b) && !libre) throw refus("Cette photo n'est pas partagée.");
 }
+// Portée : l'équipe salariée valide pour tout le monde ; les autres référent·es pour leur antenne
+// (les demandes de ses bénévoles, et les défis réalisés chez elle).
+function peutValider(b, h) { return estSalarie(b) || S(h.antenne) === S(b.antenne) || (S(h.lieu) && S(h.lieu) === S(b.antenne)); }
 function exigerReferent(b) { if (!estReferent(b)) throw refus('Cette page est réservée aux référent·es.'); }
 function estSalarie(b) { return /^s/i.test(S(b.role)); }
 function aRoleReferent(b) { return /^[rs]/i.test(S(b.role)); }
@@ -792,6 +883,7 @@ function deplacer(url, cle) {
 function jeter(url) {
   try { DriveApp.getFileById(idFichier(url)).setTrashed(true); } catch (x) { console.warn('Photo non supprimée : ' + x); }
 }
+function portrait(b) { const p = S(b.photo); return p.indexOf(PREFIXE_IMAGE) === 0 ? p : ''; }
 function indexVignettes() {
   const index = {};
   lire('vignettes').forEach(function (v) { if (v.image) index[S(v.id)] = S(v.image); });
@@ -1031,7 +1123,7 @@ const PARCOURS_EN = {
   "D'une fête à l'autre": "From one party to the next", "Entre antennes": "Between branches"
 };
 // Défis rejouables : « antenne » = une fois par antenne visitée (de quoi nourrir le tour de France).
-const REJOUABLES = { gateau: 'antenne' };
+const REJOUABLES = { gateau: 'antenne', coupdemain: 'mois' };
 const BINOMES = { rencontreantenne: 'autre antenne', projetantennes: 'autre antenne' };   // défis qui se font forcément à deux
 // Défis datés : on ne peut les déclarer qu'entre ces deux dates (une ligne par saison dans le Sheet).
 const DATES = {
@@ -1172,6 +1264,7 @@ const SEMIS = {
     ['niveau1', 'Facile & Fun'], ['niveau2', 'Intermédiaire & Challenges'], ['niveau3', 'Hardcore & Ultimate'],
     ['niveau1_en', 'Easy & Fun'], ['niveau2_en', 'Intermediate & Challenges'], ['niveau3_en', 'Hardcore & Ultimate'],
     ['objectif_points', 300], ['objectif_titre', 'Objectif collectif de la saison'],
+    ['mur_photo', 'mur.jpg'], ['mur_photo_cadre', '17 42 61 33'],
     ['mur_titre', 'Le mur qui nous sépare de la paix'], ['mur_titre_en', 'The wall between us and peace'],
     ['mur_mot', 'Paix'], ['mur_mot_en', 'Peace'],
     ['inscription', 'ouverte'],

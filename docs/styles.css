@@ -44,7 +44,8 @@ strong{font-weight:800}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--blanc);box-shadow:0 -3px 12px rgba(33,37,41,.14);display:flex}
 nav.tabs .inner{display:flex;width:100%}
 nav.tabs a{flex:1 1 auto;min-width:0;text-align:center;text-decoration:none;color:var(--encre);font-weight:700;font-size:.8rem;padding:13px 2px 15px;position:relative;white-space:nowrap}
-nav.tabs .inner:has(a:nth-child(6)) a{font-size:.72rem}   /* six onglets au téléphone (référent·es) */
+nav.tabs .inner:has(a:nth-child(6)) a{font-size:.72rem}
+nav.tabs .inner:has(a:nth-child(7)) a{font-size:.66rem;padding-left:2px;padding-right:2px}   /* six onglets au téléphone (référent·es) */
 nav.tabs a[aria-current="page"]{color:var(--violet);font-weight:900;box-shadow:inset 0 4px 0 var(--violet)}
 nav.tabs .count{display:inline-block;min-width:1.5em;margin-left:4px;padding:0 6px;border-radius:999px;background:var(--violet);color:var(--blanc);font-size:.74rem;font-weight:800}
 @media (min-width:720px){
@@ -355,3 +356,16 @@ footer.legal summary{cursor:pointer;font-weight:800;color:var(--violet)}
 .escales{margin:0;padding-left:1.8em;columns:2;column-gap:28px;font-size:.95rem}
 .escales li{color:var(--gris);break-inside:avoid;padding:2px 0}
 .escales li.ok{color:var(--violet);font-weight:900}
+
+/* ---------- seconde vague ---------- */
+img.avatar{object-fit:cover;padding:0}
+.avatar.mini{width:48px;height:48px;font-size:1.2rem}
+.portrait{display:flex;flex-direction:column;align-items:center;gap:2px;flex:none}
+.mur .mot.petit{font-size:30px;text-anchor:end;paint-order:stroke;stroke:#2c1657;stroke-width:6px;stroke-linejoin:round}
+.agenda{background:var(--blanc);box-shadow:var(--ombre);border-left:8px solid var(--turquoise);padding:12px 16px}
+.agenda h3{font-size:1.05rem;margin-bottom:6px}
+.agenda ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.agenda li{display:grid;grid-template-columns:7.5em 1fr;gap:10px;align-items:baseline}
+.agenda p{margin:8px 0 0}
+.cec{background:var(--blanc);box-shadow:var(--ombre);border-top:8px solid var(--bleu);padding:16px}
+.cec p{margin:0}
