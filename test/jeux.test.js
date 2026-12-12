@@ -229,10 +229,11 @@ ok('événements : affichés sur le site, rappelés une fois par e-mail aux pers
 });
 ok('grands rendez-vous : une fois par saison, et chaque saison rapporte ses points', () => {
   const j = inscrire('ag@exemple.org', 'Fidele', 'Île-de-France'); const a = A('config', {}).config.actions;
-  assert.strictEqual(a.find(x => x.id === 'ag').rejouable, 'saison'); assert.strictEqual(a.find(x => x.id === 'halloween').rejouable, ''); assert.strictEqual(a.find(x => x.id === 'referent').rejouable, ''); assert.strictEqual(a.find(x => x.id === 'adherer').rejouable, 'mois');
+  assert.strictEqual(a.find(x => x.id === 'ag').rejouable, 'saison'); assert.strictEqual(a.find(x => x.id === 'halloween').rejouable, ''); assert.strictEqual(a.find(x => x.id === 'referent').rejouable, ''); assert.strictEqual(a.find(x => x.id === 'adherer').rejouable, 'saison'); assert.strictEqual(a.find(x => x.id === 'visiteville').rejouable, 'mois');
   const id = valide(j, 'ag'); const pts = A('etat', { jeton: j }).points;
   assert.strictEqual(A('declarer', { jeton: j, action: 'ag' }).ok, false, 'déjà validé cette saison');
   ligne('Hauts faits', 'id', id)[col('Hauts faits', 'decide_le')] = iso(jour(-400));
   valide(j, 'ag'); const e = A('etat', { jeton: j }); assert.strictEqual(e.miens.ag.fois, 2); assert.strictEqual(e.points, 2 * pts);
+  assert.strictEqual(e.miens.ag.editions.length, 2); assert.strictEqual(e.miens.ag.editions[1] - e.miens.ag.editions[0], 1, 'deux éditions qui se suivent');
 });
 console.log(`\n${n} groupes de tests réussis`);

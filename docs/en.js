@@ -418,10 +418,9 @@ window.HF_EN = {
  "Tu as déjà validé ce défi ce mois-ci. Reviens le mois prochain !": "You have already completed this challenge this month. Come back next month!",
  "Aucun carnet ne porte ce pseudo.": "No logbook has this username.",
  "Cette demande concerne une autre antenne : c'est à ses référent·es ou à l'équipe salariée de la valider.": "This request belongs to another branch: its referents or the staff team validate it.",
- "Ce grand rendez-vous revient chaque saison : chaque année de participation compte.": "This big gathering comes back every season: each year you take part counts.",
- "participation": "attendance", "participations": "attendances",
- "J'y ai participé cette saison": "I took part this season",
  "Tu as déjà validé ce défi cette saison. Rendez-vous à la prochaine !": "You have already completed this challenge this season. See you at the next one!",
+ "Ce défi revient chaque saison, et chaque édition compte : {0}, puis {1}…": "This challenge comes back every season, and each edition counts: {0}, then {1}…",
+ "Tes éditions : {0}": "Your editions: {0}", "Déclarer l'édition {0}": "Declare the {0} edition", "Édition {0}": "{0} edition",
  "Une erreur est survenue.": "Something went wrong.",
  "Identifiant ou mot de passe incorrect.": "Wrong username or password."
 };

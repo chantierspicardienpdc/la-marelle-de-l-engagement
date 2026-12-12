@@ -584,6 +584,8 @@ function etatDe(b) {
   ben.forEach(function (x) { parEmail[x.email] = x; });
   const pseudoDe = function (email) { return parEmail[email] ? S(parEmail[email].pseudo) : ''; };
   const tous = lire('hautsfaits');
+  const regS = {}; lire('reglages').forEach(function (x) { regS[S(x.cle)] = x.valeur; });
+  const coupure = laSaison(regS.saison_debut).debut.slice(5);   // « 09-01 » : jour où la saison change
   const aValide = {};                                    // personnes ayant au moins un haut fait validé
   let points = 0, enAttente = 0, binomes = 0;
   tous.forEach(function (h) {
@@ -601,11 +603,13 @@ function etatDe(b) {
     }
     // Défi rejouable : plusieurs lignes pour un même défi. La demande en cours passe devant, sinon la dernière validée.
     const cle = S(h.action), avant = miens[cle], valide = h.statut === STATUT.valide;
-    const fois = (avant ? avant.fois : 0) + (valide ? 1 : 0), lieux = avant ? avant.lieux : [];
+    const fois = (avant ? avant.fois : 0) + (valide ? 1 : 0), lieux = avant ? avant.lieux : [], editions = avant ? avant.editions : [];
+    if (valide) { const d = S(h.decide_le) || S(h.date), an = Number(d.slice(0, 4)) + (d.slice(5) >= coupure ? 1 : 0);   // édition = année où finit la saison
+      if (an && editions.indexOf(an) < 0) editions.push(an); }
     if (valide && S(h.lieu) && lieux.indexOf(S(h.lieu)) < 0) lieux.push(S(h.lieu));
-    if (avant && avant.statut !== STATUT.valide && valide) { avant.fois = fois; avant.lieux = lieux; return; }
+    if (avant && avant.statut !== STATUT.valide && valide) { avant.fois = fois; avant.lieux = lieux; avant.editions = editions; return; }
     miens[cle] = {
-      fois: fois, lieux: lieux,
+      fois: fois, lieux: lieux, editions: editions,
       id: S(h.id), statut: h.statut, date: S(h.statut === STATUT.valide ? (h.decide_le || h.date) : h.date),
       fait: S(h.date), quete: S(h.quete), lieu: S(h.lieu), avec: h.avec ? pseudoDe(h.avec) : '', avecStatut: S(h.avec_statut),
       note: S(h.note), message: S(h.message), photo: !!h.photo, reutilisable: estOui(h.reutilisable), points: Number(h.points) || 0
@@ -1144,7 +1148,8 @@ const PARCOURS_EN = {
 };
 // Défis rejouables : « antenne » = une fois par antenne visitée (de quoi nourrir le tour de France).
 // Par défaut tout se rejoue chaque mois, sauf les défis de saison datés et « devenir référent·e ».
-const REJOUABLES = { gateau: 'antenne', ag: 'saison', rmc: 'saison', referent: 'non' };
+// Les rendez-vous et engagements annuels (AG, adhésion, mandats…) comptent une fois par saison : AG 2027, puis AG 2028…
+const REJOUABLES = { gateau: 'antenne', ag: 'saison', ag3: 'saison', rmc: 'saison', adherer: 'saison', adherer3: 'saison', ca3: 'saison', fdf3: 'saison', referent: 'non' };
 const BINOMES = { rencontreantenne: 'autre antenne', projetantennes: 'autre antenne' };   // défis qui se font forcément à deux
 // Défis datés : on ne peut les déclarer qu'entre ces deux dates (une ligne par saison dans le Sheet).
 const DATES = {
