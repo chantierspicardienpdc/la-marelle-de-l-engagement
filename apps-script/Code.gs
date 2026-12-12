@@ -660,7 +660,14 @@ function jeuDe(b) {
     else pistes[c.id] = { essais: Number(t.essais) || 0, masque: masqueDe(c.nom, Number(t.essais) || 0) };
   });
   const duJour = chantiersDuJour(chantiers, trouves);
-  return { trouves: trouves, pistes: pistes, duJour: duJour, jeu: jeu };
+  // Pour que le site réponde tout de suite : l'empreinte des bonnes réponses (jamais les réponses elles-mêmes)
+  // et les deux indices des chantiers du jour. Le serveur reste seul à enregistrer ce qui est trouvé.
+  const enigmes = {};
+  chantiers.forEach(function (c) {
+    if (duJour.indexOf(c.id) < 0) return;
+    enigmes[c.id] = { cles: c.reponses.map(function (r) { return hacher('enigme|' + c.id + '|' + r); }), masques: [masqueDe(c.nom, 1), masqueDe(c.nom, 2)] };
+  });
+  return { trouves: trouves, pistes: pistes, duJour: duJour, jeu: jeu, enigmes: enigmes };
 }
 
 function etatDe(b) {
@@ -710,7 +717,7 @@ function etatDe(b) {
   const aApplaudir = tous.filter(function (h) {
     return h.statut === STATUT.valide && h.email !== b.email && estOui(h.reutilisable) && h.photo && S(h.decide_le).slice(0, 7) === ceMois && !mesBravos[S(h.id)];
   }).length;
-  const partie = jeuDe(b), trouves = partie.trouves, pistes = partie.pistes, duJour = partie.duJour, jeu = partie.jeu;
+  const partie = jeuDe(b), trouves = partie.trouves, pistes = partie.pistes, duJour = partie.duJour, jeu = partie.jeu; const enigmes = partie.enigmes;
   return {
     moi: {
       pseudo: S(b.pseudo), antenne: S(b.antenne), delegation: a ? S(a.delegation) : '',
@@ -719,7 +726,7 @@ function etatDe(b) {
       photo: portrait(b), rappels: estOui(b.rappels), national: estSalarie(b)
     },
     miens: miens, points: points, aValider: estReferent(b) ? enAttente : 0,
-    invitations: invitations, binomes: binomes, photosDuMois: photosDuMois, aApplaudir: aApplaudir, trouves: trouves, pistes: pistes, duJour: duJour, jeu: jeu,
+    invitations: invitations, binomes: binomes, photosDuMois: photosDuMois, aApplaudir: aApplaudir, trouves: trouves, pistes: pistes, duJour: duJour, jeu: jeu, enigmes: enigmes,
     // Parrainage : compte dès le premier haut fait validé de la personne accueillie.
     filleuls: ben.filter(function (x) { return x.parrain === b.email && aValide[x.email]; }).length,
     parraine: !!(S(b.parrain) && aValide[b.email])
