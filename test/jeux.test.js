@@ -256,11 +256,11 @@ ok('jeu des chantiers : cinq par jour, compteur collectif, récompense à la dé
 });
 ok('jeu des chantiers : la colonne « vague » choisit les premiers chantiers proposés', () => {
   const j = inscrire('vague@exemple.org', 'Vague', 'PACA'), f = feuille('Chantiers');
-  f[0].push('vague'); const v = f[0].length - 1, premiers = ['plus1', 'plus3', 'plus5', 'roye', 'dannes'];
+  if (!f[0].includes('vague')) f[0].push('vague'); const v = f[0].indexOf('vague'), premiers = ['plus1', 'plus3', 'plus5', 'roye', 'dannes'];
   f.slice(1).forEach(l => { l[v] = premiers.includes(l[0]) ? 1 : l[0] === 'plus6' ? 2 : ''; });
   let e = A('etat', { jeton: j }); assert.deepStrictEqual(e.duJour.slice().sort(), premiers.slice().sort(), 'la vague 1 en premier');
   e = A('deviner', { jeton: j, chantier: 'roye', reponse: 'Roye' }); assert(e.juste); assert(e.duJour.includes('plus6') && !e.duJour.includes('roye'), 'puis la vague 2, puis les autres');
-  f.forEach(l => { l.length = v; });
+  f.slice(1).forEach(l => { l[v] = ''; });
 });
 ok('fiche des autres : visible seulement si le profil est public', () => {
   const p = A('profilDe', { jeton: ines, pseudo: 'sacha' }).profil; assert(p.pseudo === 'Sacha' && p.points > 0 && p.nombre === p.faits.length && Array.isArray(p.photos) && !('email' in p));
