@@ -54,6 +54,7 @@ let A = {};              // actions par identifiant
 let E = null;            // mon état : moi, miens, points, aValider, invitations…
 let jeton = garde.get('hf_jeton');
 let FILE = null, COLL = null;
+let PH = null, phPerime = false;   // photothèque et photo du mois : chargées à part, c'est la partie lourde
 let collPerime = false;  // la page collective déjà chargée reste affichée pendant qu'on la rafraîchit
 let MURIMG = null;       // photo révélée derrière le mur, une fois chargée
 let filtreFile = '';     // validation : antenne choisie par l'équipe salariée
@@ -85,10 +86,10 @@ function prendreEtat(j) {
   E = { moi: j.moi, miens: j.miens || {}, points: j.points || 0, aValider: j.aValider || 0, invitations: j.invitations || [], binomes: j.binomes || 0,
     photosDuMois: j.photosDuMois || 0, trouves: j.trouves || {}, filleuls: j.filleuls || 0, parraine: !!j.parraine,
     aApplaudir: j.aApplaudir || 0, pistes: j.pistes || {}, duJour: j.duJour || null, jeu: j.jeu || null };
-  collPerime = true;
+  collPerime = true; phPerime = true;
   garde.set('hf_etat', JSON.stringify(E));   // pour afficher le carnet tout de suite à la prochaine visite
 }
-function oublier() { garde.set('hf_etat', null); jeton = null; E = null; FILE = null; COLL = null; garde.set('hf_jeton', null); login = { etape: 'entrer', email: '', code: '', motif: 'creer' }; }
+function oublier() { garde.set('hf_etat', null); jeton = null; E = null; FILE = null; COLL = null; PH = null; garde.set('hf_coll', null); garde.set('hf_jeton', null); login = { etape: 'entrer', email: '', code: '', motif: 'creer' }; }
 function poserConfig(c) {
   C = Object.assign({ quetes: [], recompenses: [], chantiers: [], grille: null, mur: { titre: '', mot: '' }, saison: { debut: '', nom: '' } }, c);
   A = {}; C.actions.forEach(a => { A[a.id] = a; });
@@ -458,9 +459,9 @@ const VIEWS = {
   } },
 
   photos: { get label() { return t('Photos'); }, prive: true, render() {
-    if (!COLL) { charger('collectif', j => { COLL = j.collectif; }); return `<div class="section"><h2>${t('Photothèque')}</h2><p class="muted">${t('Chargement…')}</p></div>`; }
-    rafraichirCollectif();
-    const c = COLL, pdm = c.photoDuMois || {};
+    if (!PH) { chargerPhotos(); return `<div class="section"><h2>${t('Photothèque')}</h2><p class="muted">${t('Chargement…')}</p></div>`; }
+    if (phPerime) chargerPhotos();
+    const c = PH, pdm = c.photoDuMois || {};
     return `<div class="section"><h2>${t('Photothèque')}</h2><p class="lead">${t("Les photos des défis, partagées par les bénévoles. Un bravo par photo : la plus applaudie devient la photo du mois.")}</p></div>
     ${pdm.precedent || pdm.courant ? `<section class="section"><h3>${t('Photo du mois')}</h3>
       <div class="vedettes">${vedette(pdm.precedent, pdm.precedent ? t('Photo du mois : {0}', nomMois(pdm.precedent.mois)) : '')}${vedette(pdm.courant, t('En tête ce mois-ci'))}</div>
@@ -522,7 +523,7 @@ const VIEWS = {
   } },
 
   collectif: { get label() { return t('Collectif'); }, prive: true, render() {
-    if (!COLL) { charger('collectif', j => { COLL = j.collectif; }); return `<div class="section"><h2>${t('Tout Concordia')}</h2><p class="muted">${t('Chargement…')}</p></div>`; }
+    if (!COLL) { chargerCollectif(); return `<div class="section"><h2>${t('Tout Concordia')}</h2><p class="muted">${t('Chargement…')}</p></div>`; }
     rafraichirCollectif();
     const c = COLL, obj = C.objectif;
     const pct = obj.points ? Math.min(100, Math.round(c.points / obj.points * 100)) : 0;
@@ -576,12 +577,22 @@ const VIEWS = {
       </div></article>`; }).join('')}</div>`;
   } }
 };
-function rafraichirCollectif() { if (collPerime) { collPerime = false; charger('collectif', j => { COLL = j.collectif; }); } }
+// La page collective sans ses photos : légère, la même pour tout le monde, gardée d'une visite à l'autre.
+function chargerCollectif() {
+  collPerime = false;
+  charger('collectif', j => { COLL = j.collectif; try { garde.set('hf_coll', JSON.stringify(COLL)); } catch (_) {} if (j.collectif.galerie && j.collectif.galerie.length && !PH) PH = { galerie: j.collectif.galerie, photoDuMois: j.collectif.photoDuMois || {} }; }, { partie: 'chiffres' });
+}
+function chargerPhotos() {
+  phPerime = false;
+  charger('collectif', j => { PH = j.photos || { galerie: j.collectif.galerie || [], photoDuMois: j.collectif.photoDuMois || {} }; }, { partie: 'photos' }, 'photos');
+}
+function rafraichirCollectif() { if (collPerime) chargerCollectif(); }
 function poserFile(f) { FILE = f; if (E) E.aValider = f.filter(x => !x.mien).length; }
-function charger(fn, poser) {
-  if (charger.encours === fn) return; charger.encours = fn;
-  api(fn).then(j => { poser(j); }).catch(x => { toast(x.message); if (fn === 'file') FILE = FILE || []; if (fn === 'collectif') location.hash = 'defis'; })
-    .finally(() => { charger.encours = null; render(); });
+function charger(fn, poser, data, cle) {
+  cle = cle || fn; charger.encours = charger.encours || {};
+  if (charger.encours[cle]) return; charger.encours[cle] = true;
+  api(fn, data).then(j => { poser(j); }).catch(x => { toast(x.message); if (fn === 'file') FILE = FILE || []; if (fn === 'collectif' && !(cle === 'photos' ? PH : COLL)) location.hash = 'defis'; })   // un rafraîchissement raté garde l'affichage en place
+    .finally(() => { charger.encours[cle] = false; render(); });
 }
 
 /* ---------- fenêtre d'une action ---------- */
@@ -745,8 +756,8 @@ document.addEventListener('click', async e => {
       case 'portrait-retirer': await api('retirerPortrait', { pseudo: v }); COLL = null; toast(t('Photo retirée')); break;
       case 'duo-oui': case 'duo-non': { const oui = el.dataset.act === 'duo-oui'; prendreEtat(await api('binome', { id: v, reponse: oui ? 'oui' : 'non' })); toast(oui ? t('Binôme confirmé, merci !') : t("C'est noté : tu n'y étais pas")); break; }
       case 'profil-public': prendreEtat(await api('profil', { pseudo: E.moi.pseudo, antenne: E.moi.antenne, visible: true })); d.close(); toast(t('Ton profil est maintenant public')); break;
-      case 'bravo': { const j = await api('bravo', { id: v }); const pdm = (COLL && COLL.photoDuMois) || {};
-        ((COLL && COLL.galerie) || []).concat([pdm.courant, pdm.precedent]).forEach(g => { if (g && g.id === v) { g.bravos = j.bravos; g.moi = j.moi; } }); break; }
+      case 'bravo': { const j = await api('bravo', { id: v }); const pdm = (PH && PH.photoDuMois) || {};
+        ((PH && PH.galerie) || []).concat([pdm.courant, pdm.precedent]).forEach(g => { if (g && g.id === v) { g.bravos = j.bravos; g.moi = j.moi; } }); break; }
       case 'logout': api('deconnexion').catch(() => {}); oublier(); location.hash = 'defis'; toast(t('À bientôt !')); break;
       default: return;
     }
@@ -826,7 +837,7 @@ document.addEventListener('submit', async e => {
       COLL = null; toast(t('Profil enregistré')); render();
     } else if (f.classList.contains('devine')) {
       const champ = f.querySelector('input'), j = await api('deviner', { chantier: f.dataset.id, reponse: champ.value });
-      if (j.juste) { prendreEtat(j); toast(t('Bravo, c\'est bien {0} !', j.trouves[f.dataset.id].nom)); render(); }
+      if (j.juste) { if (j.moi) prendreEtat(j); else { Object.assign(E, { trouves: j.trouves, pistes: j.pistes || {}, duJour: j.duJour || null, jeu: j.jeu || null }); garde.set('hf_etat', JSON.stringify(E)); } toast(t('Bravo, c\'est bien {0} !', j.trouves[f.dataset.id].nom)); render(); }
       else { if (j.essais) { E.pistes = E.pistes || {}; E.pistes[f.dataset.id] = { essais: j.essais, masque: j.masque }; }
         toast(j.essais === 1 ? t("Ce n'est pas ça. Indice : le nombre de lettres.") : j.essais === 2 ? t("Ce n'est pas ça. Indice : la première lettre.") : t("Ce n'est pas ça. Essaie encore !")); render(); const c2 = $('#d-' + f.dataset.id); if (c2) c2.focus(); }
     }
@@ -859,7 +870,7 @@ async function demarrer() {
   garde.set('hf_config', null);      // ancien nom du catalogue gardé en mémoire
   // Affichage immédiat avec ce qu'on connaît déjà (catalogue et carnet de la dernière visite), puis mise à jour en un seul appel.
   try { const c = JSON.parse(garde.get('hf_config_' + LANG) || 'null'); if (c && c.actions) { poserConfig(c);
-    const e = jeton ? JSON.parse(garde.get('hf_etat') || 'null') : null; if (e && e.moi) E = e; if (!jeton || E) render(); } } catch (_) {}
+    const e = jeton ? JSON.parse(garde.get('hf_etat') || 'null') : null; if (e && e.moi) { E = e; try { COLL = JSON.parse(garde.get('hf_coll') || 'null'); collPerime = true; } catch (_) { COLL = null; } } if (!jeton || E) render(); } } catch (_) {}
   try {
     const cfg = await api('config');
     poserConfig(cfg.config); garde.set('hf_config_' + LANG, JSON.stringify(cfg.config));
