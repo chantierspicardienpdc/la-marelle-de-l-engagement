@@ -169,9 +169,10 @@ assert(/Quête de décembre/.test(await s.locator('.quete .q-nom').innerText()))
     assert.strictEqual(await s.locator('.grille .case').count(), 9); assert.deepStrictEqual(await s.locator('.grille .case.ok .t').allInnerTexts().then(x => x.length), 1);
     assert(/1 case validée sur 9/.test(await s.locator('.bingo').innerText()));
     assert.strictEqual(await s.locator('.devinettes li').count(), 5); assert.strictEqual(await s.locator('.carte .pt').count(), 5);
-    assert.strictEqual(await s.locator('#ch-saintmaximin .nom').innerText(), 'S••••-•••••••');
+    assert.strictEqual(await s.locator('#ch-saintmaximin .nom').innerText(), 'Chantier mystère'); assert(/Dans l'Oise \(60\)/.test(await s.locator('#ch-saintmaximin').innerText()));   // au départ : seulement le département
     assert(!(await s.content()).includes('Maximin'), 'la réponse ne se lit pas dans la page');
-    await s.fill('#d-roye', 'Amiens'); await s.click('#ch-roye button[type=submit]'); await s.waitForSelector('#toast.on:has-text("Essaie encore")');
+    await s.fill('#d-roye', 'Amiens'); await s.click('#ch-roye button[type=submit]'); await s.waitForSelector('#toast.on:has-text("le nombre de lettres")'); assert.strictEqual(await s.locator('#ch-roye .nom').innerText(), '••••');
+    await s.fill('#d-roye', 'Lille'); await s.click('#ch-roye button[type=submit]'); await s.waitForSelector('#toast.on:has-text("la première lettre")'); assert.strictEqual(await s.locator('#ch-roye .nom').innerText(), 'R•••');
     await s.fill('#d-saintmaximin', 'saint maximin'); await s.press('#d-saintmaximin', 'Enter'); await s.waitForSelector('#ch-saintmaximin.ok');
     assert.strictEqual(await s.locator('#ch-saintmaximin .nom').innerText(), 'Saint-Maximin'); assert.strictEqual(await s.locator('.carte .pt.ok').count(), 1);
     assert(/1 chantier trouvé sur 5/.test(await s.locator('.chantiers').innerText()));

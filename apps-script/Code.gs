@@ -30,7 +30,7 @@ const COLONNES = {
     'reutilisable', 'decide_par', 'decide_le', 'message', 'quete', 'lieu', 'avec', 'avec_statut'],
   bravos: ['photo', 'email', 'date'],
   grilles: ['nom', 'debut', 'fin'].concat(CASES, ['nom_en']),
-  trouvailles: ['email', 'chantier', 'date'],
+  trouvailles: ['email', 'chantier', 'date', 'essais'],   // date vide : pas encore trouvé, on compte les essais
   vignettes: ['id', 'image'],
   sessions: ['jeton', 'email', 'expire']
 };
@@ -417,10 +417,18 @@ const API = {
     cache.put('bingo:' + b.email, String(n + 1), 900);
     const c = lesChantiers().find(function (x) { return x.id === id; });
     if (!c) throw refus("Ce chantier n'est plus dans la grille.");
-    if (c.reponses.indexOf(proposition) < 0) return { juste: false };
+    const juste = c.reponses.indexOf(proposition) >= 0;
     return verrou(function () {
-      const deja = lire('trouvailles').some(function (t) { return t.email === b.email && S(t.chantier) === id; });
-      if (!deja) ajouter('trouvailles', { email: b.email, chantier: id, date: aujourdhui() });
+      const ligne = lire('trouvailles').find(function (t) { return t.email === b.email && S(t.chantier) === id; });
+      if (!juste) {                                                      // les indices arrivent au fil des essais
+        if (ligne && S(ligne.date)) return { juste: false };
+        const essais = (ligne ? Number(ligne.essais) || 0 : 0) + 1;
+        if (ligne) modifier('trouvailles', ligne._ligne, { essais: essais });
+        else ajouter('trouvailles', { email: b.email, chantier: id, date: '', essais: essais });
+        return { juste: false, essais: essais, masque: masqueDe(c.nom, essais) };
+      }
+      if (!ligne) ajouter('trouvailles', { email: b.email, chantier: id, date: aujourdhui(), essais: 0 });
+      else if (!S(ligne.date)) modifier('trouvailles', ligne._ligne, { date: aujourdhui() });
       return Object.assign({ juste: true }, etatDe(b));
     });
   },
@@ -557,7 +565,7 @@ function laConfig() {
     recompenses: recompenses,
     saison: laSaison(r.saison_debut),
     chantiers: lesChantiers().map(function (c) {
-      return { id: c.id, antenne: c.antenne, lat: c.lat, lon: c.lon, indice: en ? c.indiceEn || c.indice : c.indice, masque: c.masque };
+      return { id: c.id, antenne: c.antenne, lat: c.lat, lon: c.lon, indice: en ? c.indiceEn || c.indice : c.indice };
     }),
     // Bingo de saison : la grille en cours, sinon la prochaine.
     grille: lire('grilles').map(function (g) {
@@ -612,11 +620,13 @@ function etatDe(b) {
   const aApplaudir = tous.filter(function (h) {
     return h.statut === STATUT.valide && h.email !== b.email && estOui(h.reutilisable) && h.photo && S(h.decide_le).slice(0, 7) === ceMois && !mesBravos[S(h.id)];
   }).length;
-  const trouves = {};
+  const trouves = {}, pistes = {};
   const chantiers = lesChantiers();
   if (chantiers.length) lire('trouvailles').forEach(function (t) {
     const c = t.email === b.email && chantiers.find(function (x) { return x.id === S(t.chantier); });
-    if (c) trouves[c.id] = { nom: c.nom, lieu: c.lieu };
+    if (!c) return;
+    if (S(t.date)) trouves[c.id] = { nom: c.nom, lieu: c.lieu };
+    else pistes[c.id] = { essais: Number(t.essais) || 0, masque: masqueDe(c.nom, Number(t.essais) || 0) };
   });
   return {
     moi: {
@@ -626,7 +636,7 @@ function etatDe(b) {
       photo: portrait(b), rappels: estOui(b.rappels), national: estSalarie(b)
     },
     miens: miens, points: points, aValider: estReferent(b) ? enAttente : 0,
-    invitations: invitations, binomes: binomes, photosDuMois: photosDuMois, aApplaudir: aApplaudir, trouves: trouves,
+    invitations: invitations, binomes: binomes, photosDuMois: photosDuMois, aApplaudir: aApplaudir, trouves: trouves, pistes: pistes,
     // Parrainage : compte dès le premier haut fait validé de la personne accueillie.
     filleuls: ben.filter(function (x) { return x.parrain === b.email && aValide[x.email]; }).length,
     parraine: !!(S(b.parrain) && aValide[b.email])
@@ -804,6 +814,12 @@ function moisPrecedent(m) {
   return p[1] === 1 ? (p[0] - 1) + '-12' : p[0] + '-' + ('0' + (p[1] - 1)).slice(-2);
 }
 // Chantiers du bingo. Le site ne reçoit qu'un indice, une position arrondie et le nom masqué (« S•••••-•••-••••• »).
+// Indices du jeu des chantiers : rien au départ (seul le département est affiché), le nombre de lettres après
+// un essai raté, la première lettre à partir du deuxième essai raté (donc pour le troisième essai).
+function masqueDe(nom, essais) {
+  if (essais < 1) return '';
+  return S(nom).split('').map(function (l, i) { return (i === 0 && essais >= 2) || /[\s\-'’.,()]/.test(l) ? l : '•'; }).join('');
+}
 function lesChantiers() {
   const nombre = function (v, pas) { return S(v) === '' || isNaN(Number(v)) ? null : Math.round(Number(v) / pas) * pas; };
   return lire('chantiers').filter(function (c) { return S(c.id) && S(c.antenne) && S(c.nom); }).map(function (c) {
@@ -811,7 +827,6 @@ function lesChantiers() {
     return {
       id: S(c.id), antenne: S(c.antenne), nom: nom, lieu: lieu, indice: S(c.indice).slice(0, 200), indiceEn: S(c.indice_en).slice(0, 200),
       lat: nombre(c.lat, 0.5), lon: nombre(c.lon, 0.5),
-      masque: nom.split('').map(function (l, i) { return i === 0 || /[\s\-'’.,()]/.test(l) ? l : '•'; }).join(''),
       reponses: [nom, lieu].concat(S(c.autres_reponses).split(/[;\n]/)).map(cleReponse).filter(Boolean)
     };
   });

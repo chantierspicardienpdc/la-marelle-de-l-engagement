@@ -34,7 +34,7 @@ ok('installation : récompenses, mur, saison, chantiers masqués, grille de bing
   assert(/^\d{4}-09-01$/.test(c.saison.debut) && /^\d{4}-\d{4}$/.test(c.saison.nom) && c.saison.debut <= iso(new Date()));
   assert.strictEqual(c.chantiers.length, 5);
   const sm = c.chantiers.find(x => x.id === 'saintmaximin');
-  assert.deepStrictEqual(sm, { id: 'saintmaximin', antenne: 'Hauts-de-France', lat: 49, lon: 2.5, indice: "Dans l'Oise (60)", masque: 'S••••-•••••••' });
+  assert.deepStrictEqual(sm, { id: 'saintmaximin', antenne: 'Hauts-de-France', lat: 49, lon: 2.5, indice: "Dans l'Oise (60)" });
   assert(!/Avricourt|Maximin|Roye|Lilly|Dannes/.test(JSON.stringify(c)), 'les réponses ne partent pas vers le site');
   assert(c.grille && c.grille.cases.length === 9 && c.grille.cases.every(id => c.actions.some(a => a.id === id)));
   assert(c.antennes.every(a => typeof a.lat === 'number' && typeof a.lon === 'number'));
@@ -150,11 +150,16 @@ ok('photo du mois : un bravo par personne, jamais pour sa propre photo, lauréat
 });
 ok('jeu des chantiers : réponse vérifiée côté serveur, accents et « Saint » tolérés, essais limités', () => {
   assert.strictEqual(A('deviner', { jeton: noa, chantier: 'roye', reponse: '' }).ok, false);
-  assert.deepStrictEqual(A('deviner', { jeton: noa, chantier: 'roye', reponse: 'Amiens' }), { ok: true, juste: false });
+  // indices au fil des essais : rien, puis le nombre de lettres, puis la première lettre
+  assert.deepStrictEqual(A('etat', { jeton: noa }).pistes, {});
+  assert.deepStrictEqual(A('deviner', { jeton: noa, chantier: 'roye', reponse: 'Amiens' }), { ok: true, juste: false, essais: 1, masque: '••••' });
+  assert.deepStrictEqual(A('deviner', { jeton: noa, chantier: 'roye', reponse: 'Lille' }), { ok: true, juste: false, essais: 2, masque: 'R•••' });
+  assert.deepStrictEqual(A('etat', { jeton: noa }).pistes, { roye: { essais: 2, masque: 'R•••' } });
+  assert.strictEqual(A('deviner', { jeton: noa, chantier: 'saintmaximin', reponse: 'x' }).masque, '•••••-•••••••');
   assert.strictEqual(A('deviner', { jeton: noa, chantier: 'nexistepas', reponse: 'Roye' }).ok, false);
   let e = A('deviner', { jeton: noa, chantier: 'roye', reponse: ' ROYE ' }); assert(e.juste && e.trouves.roye.nom === 'Roye');
   ['st maximin', 'Saint-Maximin', 'SAINT MAXIMIN', 'St. Maximin'].forEach(r => assert(A('deviner', { jeton: noa, chantier: 'saintmaximin', reponse: r }).juste, r));
-  assert.deepStrictEqual(Object.keys(A('etat', { jeton: noa }).trouves).sort(), ['roye', 'saintmaximin']);
+  assert.deepStrictEqual(Object.keys(A('etat', { jeton: noa }).trouves).sort(), ['roye', 'saintmaximin']); assert.deepStrictEqual(A('etat', { jeton: noa }).pistes, {});
   assert.strictEqual(feuille('Chantiers trouvés').length, 3, 'une seule ligne par chantier trouvé');
   assert.deepStrictEqual(A('etat', { jeton: sacha }).trouves, {});
   ligne('Chantiers', 'id', 'dannes')[col('Chantiers', 'autres_reponses')] = 'Mont Saint-Frieux; les dunes';

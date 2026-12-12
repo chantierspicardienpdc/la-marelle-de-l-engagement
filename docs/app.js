@@ -377,6 +377,10 @@ const bravoDe = g => (g.mienne ? `<span class="bravo mine num">${pl(g.bravos, 'b
 
 const vedette = (x, titre) => (!x ? '' : `<figure class="vedette">${photoBox((A[x.action] || {}).niveau || 1, x.image, t('Photo de {0}', x.pseudo), x.id, x.pseudo + ' · ' + titreDe(x))}<figcaption><span class="q-nom">${titre}</span><strong>${esc(x.pseudo)}</strong><span class="muted">${esc(titreDe(x))}</span><span class="num">${pl(x.bravos, 'bravo')}</span></figcaption></figure>`);
 
+const masqueDe = c => ((E && E.pistes && E.pistes[c.id]) || {}).masque || '';
+const indiceSuivant = c => { const n = ((E && E.pistes && E.pistes[c.id]) || {}).essais || 0;
+  return n === 0 ? t('Après un essai : le nombre de lettres.') : n === 1 ? t('Au prochain essai raté : la première lettre.') : t('Tous les indices sont là.'); };
+
 /* ---------- vues ---------- */
 const VIEWS = {
   defis: { get label() { return t('Défis'); }, render() {
@@ -422,12 +426,12 @@ const VIEWS = {
       const antennes = [...new Set(C.chantiers.map(c => c.antenne))];
       html += `<section class="section chantiers"><h3>${t('Devine les chantiers')} <span class="pill">${t('En test')}</span></h3>
         <p class="tip">${t("Ce jeu est en test : la liste des chantiers est un essai, et tes retours sont les bienvenus.")}</p>
-        <p class="small muted">${t("Chaque numéro de la carte est un chantier, placé à peu près. Retrouve son nom ou sa commune : la première lettre et l'indice sont là pour t'aider.")} <strong class="num">${t('{0} sur {1}', pl(trouves, 'chantier trouvé', 'chantiers trouvés'), C.chantiers.length)}</strong></p>
-        <div class="jeu-carte">${carte(C.chantiers.map(c => ({ lat: c.lat, lon: c.lon, n: num[c.id], cls: E.trouves[c.id] ? 'ok' : '', titre: E.trouves[c.id] ? E.trouves[c.id].nom : c.masque, v: c.id })), t('Carte de France des chantiers à deviner'), 'viser')}
+        <p class="small muted">${t("Chaque numéro de la carte est un chantier, placé à peu près. Retrouve son nom ou sa commune à partir du département. Les indices arrivent au fil des essais : le nombre de lettres, puis la première lettre.")} <strong class="num">${t('{0} sur {1}', pl(trouves, 'chantier trouvé', 'chantiers trouvés'), C.chantiers.length)}</strong></p>
+        <div class="jeu-carte">${carte(C.chantiers.map(c => ({ lat: c.lat, lon: c.lon, n: num[c.id], cls: E.trouves[c.id] ? 'ok' : '', titre: E.trouves[c.id] ? E.trouves[c.id].nom : masqueDe(c) || t('Chantier {0}', num[c.id]), v: c.id })), t('Carte de France des chantiers à deviner'), 'viser')}
         <div>${antennes.map(nom => { const liste = C.chantiers.filter(c => c.antenne === nom), n = liste.filter(c => E.trouves[c.id]).length;
           return `<h4>${t('Antenne {0}', esc(nom))} <span class="num muted">${n} / ${liste.length}</span>${n === liste.length ? ` <span class="pill yes">${t('Grille complète')}</span>` : ''}</h4>
           <ol class="devinettes">${liste.map(c => { const ok = E.trouves[c.id];
-            return `<li class="${ok ? 'ok' : ''}" id="ch-${esc(c.id)}"><span class="dot num" aria-hidden="true">${num[c.id]}</span><div><p class="nom">${esc(ok ? ok.nom : c.masque)}</p>${c.indice ? `<p class="small muted">${esc(c.indice)}</p>` : ''}
+            return `<li class="${ok ? 'ok' : ''}" id="ch-${esc(c.id)}"><span class="dot num" aria-hidden="true">${num[c.id]}</span><div><p class="nom">${ok ? esc(ok.nom) : esc(masqueDe(c)) || `<span class="muted">${t('Chantier mystère')}</span>`}</p>${c.indice ? `<p class="small muted">${esc(c.indice)}</p>` : ''}${ok ? '' : `<p class="small muted">${indiceSuivant(c)}</p>`}
               ${ok ? `<span class="pill yes">${t('Trouvé')}</span>` : `<form class="devine" data-id="${esc(c.id)}"><label class="sr" for="d-${esc(c.id)}">${t('Ta réponse pour le chantier {0}', num[c.id])}</label><input type="text" id="d-${esc(c.id)}" maxlength="60" autocomplete="off" autocapitalize="words" placeholder="${t('Nom du chantier ou de la commune')}"><button type="submit" class="btn pri">${t('Vérifier')}</button></form>`}</div></li>`; }).join('')}</ol>`; }).join('')}</div></div></section>`;
     }
     if (C.grille) {
@@ -794,7 +798,8 @@ document.addEventListener('submit', async e => {
     } else if (f.classList.contains('devine')) {
       const champ = f.querySelector('input'), j = await api('deviner', { chantier: f.dataset.id, reponse: champ.value });
       if (j.juste) { prendreEtat(j); toast(t('Bravo, c\'est bien {0} !', j.trouves[f.dataset.id].nom)); render(); }
-      else { toast(t("Ce n'est pas ça. Essaie encore !")); champ.select(); }
+      else { if (j.essais) { E.pistes = E.pistes || {}; E.pistes[f.dataset.id] = { essais: j.essais, masque: j.masque }; }
+        toast(j.essais === 1 ? t("Ce n'est pas ça. Indice : le nombre de lettres.") : j.essais === 2 ? t("Ce n'est pas ça. Indice : la première lettre.") : t("Ce n'est pas ça. Essaie encore !")); render(); const c2 = $('#d-' + f.dataset.id); if (c2) c2.focus(); }
     }
   } catch (x) { toast(x.message); if (!E) renderLogin(); }
 });
