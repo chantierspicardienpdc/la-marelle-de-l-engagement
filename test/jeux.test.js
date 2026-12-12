@@ -151,6 +151,10 @@ ok('photo du mois : un bravo par personne, jamais pour sa propre photo, lauréat
 ok('jeu des chantiers : réponse vérifiée côté serveur, accents et « Saint » tolérés, essais limités', () => {
   assert.strictEqual(A('deviner', { jeton: noa, chantier: 'roye', reponse: '' }).ok, false);
   // indices au fil des essais : rien, puis le nombre de lettres, puis la première lettre
+  // pour répondre tout de suite, le site reçoit l'empreinte des bonnes réponses et les indices, jamais la réponse en clair
+  const en = A('etat', { jeton: noa }).enigmes, sha = x => require('crypto').createHash('sha256').update(x).digest('hex');
+  assert(en.roye.cles.includes(sha('enigme|roye|roye')) && !en.roye.cles.includes(sha('enigme|roye|amiens'))); assert.deepStrictEqual(en.roye.masques, ['••••', 'R•••']);
+  assert(en.saintmaximin.cles.includes(sha('enigme|saintmaximin|stmaximin'))); assert(!/roye|maximin/i.test(JSON.stringify(Object.values(en))));
   assert.deepStrictEqual(A('etat', { jeton: noa }).pistes, {});
   assert.deepStrictEqual(A('deviner', { jeton: noa, chantier: 'roye', reponse: 'Amiens' }), { ok: true, juste: false, essais: 1, masque: '••••' });
   assert.deepStrictEqual(A('deviner', { jeton: noa, chantier: 'roye', reponse: 'Lille' }), { ok: true, juste: false, essais: 2, masque: 'R•••' });

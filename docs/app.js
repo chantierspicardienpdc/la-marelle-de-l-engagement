@@ -66,8 +66,8 @@ let login = { etape: 'entrer', email: '', code: '', motif: 'creer' };
 let hit = null, occupe = 0, brouillon = null;
 
 /* ---------- échanges avec le serveur ---------- */
-async function api(fn, data) {
-  occupe++; document.body.classList.add('busy');
+async function api(fn, data, discret) {
+  if (!discret) { occupe++; document.body.classList.add('busy'); }
   try {
     let r;
     try {
@@ -80,12 +80,12 @@ async function api(fn, data) {
       throw new Error(t(j.erreur || 'Une erreur est survenue.'));
     }
     return j;
-  } finally { if (--occupe === 0) document.body.classList.remove('busy'); }
+  } finally { if (!discret && --occupe === 0) document.body.classList.remove('busy'); }
 }
 function prendreEtat(j) {
   E = { moi: j.moi, miens: j.miens || {}, points: j.points || 0, aValider: j.aValider || 0, invitations: j.invitations || [], binomes: j.binomes || 0,
     photosDuMois: j.photosDuMois || 0, trouves: j.trouves || {}, filleuls: j.filleuls || 0, parraine: !!j.parraine,
-    aApplaudir: j.aApplaudir || 0, pistes: j.pistes || {}, duJour: j.duJour || null, jeu: j.jeu || null };
+    aApplaudir: j.aApplaudir || 0, pistes: j.pistes || {}, duJour: j.duJour || null, jeu: j.jeu || null, enigmes: j.enigmes || {} };
   collPerime = true; phPerime = true;
   garde.set('hf_etat', JSON.stringify(E));   // pour afficher le carnet tout de suite à la prochaine visite
 }
@@ -381,6 +381,33 @@ const bravoDe = g => (g.mienne ? `<span class="bravo mine num">${pl(g.bravos, 'b
 
 const vedette = (x, titre) => (!x ? '' : `<figure class="vedette">${photoBox((A[x.action] || {}).niveau || 1, x.image, t('Photo de {0}', x.pseudo), x.id, x.pseudo + ' · ' + titreDe(x))}<figcaption><span class="q-nom">${titre}</span><strong>${esc(x.pseudo)}</strong><span class="muted">${esc(titreDe(x))}</span><span class="num">${pl(x.bravos, 'bravo')}</span></figcaption></figure>`);
 
+/* Jeu des chantiers : la réponse se vérifie ici, tout de suite, grâce à l'empreinte envoyée par le serveur ;
+   l'essai part ensuite en arrière-plan pour être enregistré (le serveur reste seul juge de ce qui est trouvé). */
+const cleReponse = v => String(v || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  .replace(/\bsainte?s?\b/g, 'st').replace(/\bste\b/g, 'st').replace(/[^a-z0-9]/g, '').slice(0, 80);
+async function empreinte(texte) {
+  const o = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texte));
+  return Array.from(new Uint8Array(o)).map(x => x.toString(16).padStart(2, '0')).join('');
+}
+function poserJeu(j) {   // réponse du serveur : on garde les indices déjà gagnés ici si leur envoi est encore en route
+  const pistes = j.pistes || {};
+  Object.keys(E.pistes || {}).forEach(k => { if (!j.trouves[k] && (!pistes[k] || pistes[k].essais < E.pistes[k].essais)) pistes[k] = E.pistes[k]; });
+  Object.assign(E, { trouves: j.trouves, pistes: pistes, duJour: j.duJour || null, jeu: j.jeu || null, enigmes: j.enigmes || {} });
+  garde.set('hf_etat', JSON.stringify(E));
+}
+let fileJeu = Promise.resolve();
+function envoyerEssai(id, reponse) {
+  fileJeu = fileJeu.then(() => api('deviner', { chantier: id, reponse: reponse }, true)).then(j => {
+    if (!j.juste || !E) return;
+    poserJeu(j);
+    if (!$('.chantiers')) return;
+    const saisies = {}, actif = document.activeElement && document.activeElement.id;   // on ne perd pas ce qui est en train d'être écrit
+    document.querySelectorAll('.devine input').forEach(i => { saisies[i.id] = i.value; });
+    render();
+    Object.keys(saisies).forEach(k => { const i = document.getElementById(k); if (i) i.value = saisies[k]; });
+    if (actif && /^d-/.test(actif) && document.getElementById(actif)) document.getElementById(actif).focus();
+  }).catch(() => {});
+}
 const masqueDe = c => ((E && E.pistes && E.pistes[c.id]) || {}).masque || '';
 const indiceSuivant = c => { const n = ((E && E.pistes && E.pistes[c.id]) || {}).essais || 0;
   return n === 0 ? t('Après un essai : le nombre de lettres.') : n === 1 ? t('Au prochain essai raté : la première lettre.') : t('Tous les indices sont là.'); };
@@ -836,10 +863,18 @@ document.addEventListener('submit', async e => {
       prendreEtat(await api('profil', { pseudo: $('#p-pseudo').value, antenne: $('#p-antenne').value, visible: $('#p-visible').checked, rappels: $('#p-rappels').checked }));
       COLL = null; toast(t('Profil enregistré')); render();
     } else if (f.classList.contains('devine')) {
-      const champ = f.querySelector('input'), j = await api('deviner', { chantier: f.dataset.id, reponse: champ.value });
-      if (j.juste) { if (j.moi) prendreEtat(j); else { Object.assign(E, { trouves: j.trouves, pistes: j.pistes || {}, duJour: j.duJour || null, jeu: j.jeu || null }); garde.set('hf_etat', JSON.stringify(E)); } toast(t('Bravo, c\'est bien {0} !', j.trouves[f.dataset.id].nom)); render(); }
-      else { if (j.essais) { E.pistes = E.pistes || {}; E.pistes[f.dataset.id] = { essais: j.essais, masque: j.masque }; }
-        toast(j.essais === 1 ? t("Ce n'est pas ça. Indice : le nombre de lettres.") : j.essais === 2 ? t("Ce n'est pas ça. Indice : la première lettre.") : t("Ce n'est pas ça. Essaie encore !")); render(); const c2 = $('#d-' + f.dataset.id); if (c2) c2.focus(); }
+      const champ = f.querySelector('input'), id = f.dataset.id, en = (E.enigmes || {})[id];
+      let j;
+      if (en && window.crypto && crypto.subtle && cleReponse(champ.value)) {   // vérification immédiate, enregistrement en arrière-plan
+        const juste = en.cles.includes(await empreinte('enigme|' + id + '|' + cleReponse(champ.value)));
+        envoyerEssai(id, champ.value);
+        if (juste) { E.trouves[id] = { nom: champ.value.trim() }; delete (E.pistes || {})[id]; toast(t('Bravo, c\'est bien {0} !', champ.value.trim())); render(); return; }
+        const essais = (((E.pistes || {})[id] || {}).essais || 0) + 1;
+        j = { juste: false, essais: essais, masque: en.masques[Math.min(essais, 2) - 1] };
+      } else j = await api('deviner', { chantier: id, reponse: champ.value });
+      if (j.juste) { if (j.moi) prendreEtat(j); else poserJeu(j); toast(t('Bravo, c\'est bien {0} !', j.trouves[id].nom)); render(); }
+      else { if (j.essais) { E.pistes = E.pistes || {}; E.pistes[id] = { essais: j.essais, masque: j.masque }; garde.set('hf_etat', JSON.stringify(E)); }
+        toast(j.essais === 1 ? t("Ce n'est pas ça. Indice : le nombre de lettres.") : j.essais === 2 ? t("Ce n'est pas ça. Indice : la première lettre.") : t("Ce n'est pas ça. Essaie encore !")); render(); const c2 = $('#d-' + id); if (c2) c2.focus(); }
     }
   } catch (x) { toast(x.message); if (!E) renderLogin(); }
 });
