@@ -272,4 +272,16 @@ ok('démarrage en un appel, catalogue gardé en mémoire dix minutes', () => {
   g.envoyerRappels(); g.cache.delete('cfg:8:fr'); assert(A('config', {}).config.evenements.some(e => e.titre === 'Fête surprise'), 'une écriture du site vide la mémoire de cet onglet');
   ligne('Actions', 'id', 'gateau')[col('Actions', 'titre')] = titre; g.cache.clear(); g.reglages.cacheConfig = false;
 });
+ok('page collective en deux parties : chiffres sans photos, photos à part, aperçus gardés en mémoire', () => {
+  const tout = A('collectif', { jeton: ines }).collectif, ch = A('collectif', { jeton: ines, partie: 'chiffres' }).collectif, ph = A('collectif', { jeton: ines, partie: 'photos' });
+  assert(tout.galerie.length > 0, 'il faut au moins une photo partagée'); assert.strictEqual(ch.points, tout.points); assert.deepStrictEqual(ch.galerie, []); assert.deepStrictEqual(ch.antennes, tout.antennes);
+  assert(!ph.collectif); assert.deepStrictEqual(ph.photos.galerie, tout.galerie); assert.deepStrictEqual(ph.photos.photoDuMois, tout.photoDuMois);
+  const id = tout.galerie[0].id; assert.strictEqual(g.cache.get('vig:' + id), tout.galerie[0].image);
+  const lignes = feuille('Vignettes'), sauve = lignes.splice(1);          // même l'onglet vidé, les aperçus viennent de la mémoire
+  assert.deepStrictEqual(A('collectif', { jeton: ines, partie: 'photos' }).photos.galerie, tout.galerie); sauve.forEach(l => lignes.push(l));
+  g.reglages.cacheConfig = true;                                           // les chiffres restent deux minutes, sauf si un haut fait change
+  const avant = A('collectif', { jeton: ines, partie: 'chiffres' }).collectif.points; assert(g.cache.has('coll:9'));
+  valide(sacha, 'bookcrossing'); assert(!g.cache.has('coll:9')); assert(A('collectif', { jeton: ines, partie: 'chiffres' }).collectif.points > avant);
+  g.cache.clear(); g.reglages.cacheConfig = false;
+});
 console.log(`\n${n} groupes de tests réussis`);
