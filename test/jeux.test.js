@@ -214,17 +214,18 @@ ok('photos à applaudir : compte les photos du mois des autres, pas encore appla
   assert(A('bravo', { jeton: j, id }).ok); assert.strictEqual(A('etat', { jeton: j }).aApplaudir, avant);
 });
 ok('événements : affichés sur le site, rappelés une fois par e-mail aux personnes inscrites de la bonne antenne', () => {
-  assert.deepStrictEqual(feuille('Événements')[0], ['titre', 'date', 'antenne', 'lien', 'titre_en', 'rappel_envoye']);
-  feuille('Événements').push(['Assemblée générale', iso(jour(5)), '', 'https://www.concordia.fr/', 'General assembly', ''],
+  assert.deepStrictEqual(feuille('Événements')[0], ['titre', 'date', 'antenne', 'lien', 'titre_en', 'rappel_envoye', 'message', 'message_en']);
+  feuille('Événements').push(['Assemblée générale', iso(jour(5)), '', 'https://www.concordia.fr/', 'General assembly', '', 'Pense à t\'inscrire avant vendredi', 'Remember to register'],
     ['Galette bretonne', iso(jour(3)), 'Bretagne', '', '', ''], ['Dans longtemps', iso(jour(50)), '', '', '', ''], ['Passé', iso(jour(-2)), '', '', '', ''], ['Trop loin', iso(jour(200)), '', '', '', '']);
   const ev = A('config', {}).config.evenements; assert.deepStrictEqual(ev.map(x => x.titre), ['Galette bretonne', 'Assemblée générale', 'Dans longtemps']);
-  assert.strictEqual(A('config', { lang: 'en' }).config.evenements[1].titre, 'General assembly'); assert.strictEqual(ev[0].antenne, 'Bretagne');
+  assert.strictEqual(A('config', { lang: 'en' }).config.evenements[1].titre, 'General assembly'); assert.strictEqual(ev[1].message, "Pense à t'inscrire avant vendredi"); assert.strictEqual(A('config', { lang: 'en' }).config.evenements[1].message, 'Remember to register'); assert.strictEqual(ev[0].antenne, 'Bretagne');
   assert(A('profil', { jeton: sacha, pseudo: 'Sacha', antenne: 'Île-de-France', visible: true, rappels: true }).moi.rappels);
   assert(A('profil', { jeton: ines, pseudo: 'Inès', antenne: 'Bretagne', visible: true, rappels: true }).ok);
   assert.strictEqual(A('etat', { jeton: lea }).moi.rappels, false);
   const debut = g.mails.length; assert.strictEqual(g.envoyerRappels(), 3);
   const envois = g.mails.slice(debut).map(m => m.to + ' ' + m.subject).sort();
   assert(/^ines@example.org Bientôt : Assemblée/.test(envois[0]) && /^ines@example.org Bientôt : Galette/.test(envois[1]) && /^sacha@example.org Bientôt : Assemblée/.test(envois[2]), envois.join(' | '));
+  assert(g.mails.slice(debut).some(m => /Pense à t'inscrire avant vendredi/.test(m.body)));
   assert.strictEqual(g.envoyerRappels(), 0, 'un seul rappel par événement');
 });
 ok('grands rendez-vous : une fois par saison, et chaque saison rapporte ses points', () => {

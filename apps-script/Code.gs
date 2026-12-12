@@ -19,7 +19,7 @@ const COLONNES = {
   actions: ['id', 'niveau', 'points', 'titre', 'actif', 'lien', 'texte_lien', 'debut', 'fin', 'binome', 'titre_en', 'texte_lien_en', 'rejouable'],
   parcours: ['nom'].concat(ETAPES, ['regle', 'nom_en']),
   quetes: ['nom', 'action', 'debut', 'fin', 'bonus', 'nom_en'],
-  evenements: ['titre', 'date', 'antenne', 'lien', 'titre_en', 'rappel_envoye'],
+  evenements: ['titre', 'date', 'antenne', 'lien', 'titre_en', 'rappel_envoye', 'message', 'message_en'],
   paliers: ['seuil', 'nom', 'nom_en'],
   recompenses: ['seuil', 'recompense', 'recompense_en'],
   antennes: ['antenne', 'delegation', 'lat', 'lon'],
@@ -581,7 +581,7 @@ function laConfig() {
         binome: regleBinome(a.binome), rejouable: regleRejouable(a.rejouable)
       };
     }),
-    evenements: evenementsAVenir().map(function (e) { return { titre: en ? e.titreEn || e.titre : e.titre, date: e.date, antenne: e.antenne, lien: e.lien }; }),
+    evenements: evenementsAVenir().map(function (e) { return { titre: en ? e.titreEn || e.titre : e.titre, date: e.date, antenne: e.antenne, lien: e.lien, message: en ? e.messageEn || e.message : e.message }; }),
     quetes: quetesActives().map(function (q) { return { nom: en ? q.nomEn || q.nom : q.nom, action: q.action, debut: q.debut, fin: q.fin, bonus: q.bonus }; }),
     parcours: lire('parcours').filter(function (p) { return S(p.nom); }).map(function (p) {
       return {
@@ -795,7 +795,8 @@ function quetesActives() {
 function evenementsAVenir() {
   const jourJ = aujourdhui(), limite = jour(new Date(Date.now() + 92 * 86400000));
   return lire('evenements').map(function (e) {
-    return { titre: S(e.titre).slice(0, 120), titreEn: S(e.titre_en).slice(0, 120), date: dateDe(e.date), antenne: S(e.antenne), lien: lienSur(e.lien), envoye: S(e.rappel_envoye), _ligne: e._ligne };
+    return { titre: S(e.titre).slice(0, 120), titreEn: S(e.titre_en).slice(0, 120), date: dateDe(e.date), antenne: S(e.antenne), lien: lienSur(e.lien), envoye: S(e.rappel_envoye), _ligne: e._ligne,
+      message: S(e.message).slice(0, 500), messageEn: S(e.message_en).slice(0, 500) };
   }).filter(function (e) { return e.titre && e.date >= jourJ && e.date <= limite; })
     .sort(function (x, y) { return x.date.localeCompare(y.date); });
 }
@@ -823,6 +824,7 @@ function envoyerRappels() {
         to: S(x.email), name: "La marelle de l'engagement (Concordia)",
         subject: 'Bientôt : ' + e.titre + ' (' + quand + ')',
         body: 'Bonjour ' + S(x.pseudo) + ',\n\n' + e.titre + ', c\'est le ' + quand + (e.antenne ? ", dans l'antenne " + e.antenne : '') + '.\n' +
+          (e.message ? '\n' + e.message + '\n\n' : '') +
           (e.lien ? 'En savoir plus : ' + e.lien + '\n' : '') +
           "\nPense à ton carnet : c'est peut-être l'occasion de valider un défi !\n\n" +
           'Pour ne plus recevoir ces rappels, décoche la case dans « Mes réglages », sur ton profil.\n\nL\'équipe Concordia'

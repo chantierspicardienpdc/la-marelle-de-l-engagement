@@ -189,7 +189,7 @@ window.HF_EN = {
  "{0} sur 9": "{0} out of 9",
  "case validée": "validated square",
  "cases validées": "validated squares",
- "Devine les chantiers": "Guess the workcamps",
+ "Devine les chantiers de {0}": "Guess the {0} workcamps",
  "Chaque numéro de la carte est un chantier, placé à peu près. Retrouve son nom ou sa commune à partir du département. Les indices arrivent au fil des essais : le nombre de lettres, puis la première lettre.": "Each number on the map is a workcamp, roughly placed. Find its name or its town from the département. Hints come as you try: the number of letters, then the first letter.",
  "Chantier {0}": "Workcamp {0}",
  "Chantier mystère": "Mystery workcamp",

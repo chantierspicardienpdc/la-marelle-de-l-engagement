@@ -193,7 +193,7 @@ function rappelerVote() {
 function blocEvenements() {
   const ev = (C.evenements || []).filter(e => !e.antenne || !E || e.antenne === E.moi.antenne).slice(0, 3);
   if (!ev.length) return '';
-  return `<section class="agenda"><h3>${t('À venir')}</h3><ul>${ev.map(e => `<li><b class="num">${jourMois(e.date)}</b><span>${/^https:/.test(e.lien || '') ? `<a href="${esc(e.lien)}" target="_blank" rel="noopener">${esc(e.titre)}</a>` : esc(e.titre)} <span class="muted small">· ${e.antenne ? t('Antenne {0}', esc(e.antenne)) : t('Événement national')}</span></span></li>`).join('')}</ul>
+  return `<section class="agenda"><h3>${t('À venir')}</h3><ul>${ev.map(e => `<li><b class="num">${jourMois(e.date)}</b><span>${/^https:/.test(e.lien || '') ? `<a href="${esc(e.lien)}" target="_blank" rel="noopener">${esc(e.titre)}</a>` : esc(e.titre)} <span class="muted small">· ${e.antenne ? t('Antenne {0}', esc(e.antenne)) : t('Événement national')}</span>${e.message ? `<span class="mot-ev">${esc(e.message)}</span>` : ''}</span></li>`).join('')}</ul>
     ${E && !E.moi.rappels ? `<p class="small"><a href="#profil">${t('Recevoir un rappel par e-mail une semaine avant')}</a></p>` : ''}</section>`;
 }
 const portraitDe = (photo, pseudo, cls) => (photo ? `<img class="avatar ${cls || ''}" src="${esc(photo)}" alt="">` : `<div class="avatar ${cls || ''}" aria-hidden="true">${esc(pseudo.slice(0, 1).toUpperCase())}</div>`);
@@ -427,7 +427,7 @@ const VIEWS = {
       const faits = C.chantiers.filter(c => E.trouves[c.id]);
       const jour = (E.duJour ? C.chantiers.filter(c => E.duJour.includes(c.id)) : C.chantiers).filter(c => !E.trouves[c.id]);
       const reste = C.chantiers.length - faits.length - jour.length, jeu = E.jeu;
-      html += `<section class="section chantiers"><h3>${t('Devine les chantiers')} <span class="pill">${t('En test')}</span></h3>
+      html += `<section class="section chantiers"><h3>${t('Devine les chantiers de {0}', Number(String(C.saison.nom || '').split('-')[1]) || new Date().getFullYear())} <span class="pill">${t('En test')}</span></h3>
         <p class="tip">${t("Ce jeu est en test : la liste des chantiers est un essai, et tes retours sont les bienvenus.")}</p>
         <p class="small muted">${t("Chaque numéro de la carte est un chantier, placé à peu près. Retrouve son nom ou sa commune à partir du département. Les indices arrivent au fil des essais : le nombre de lettres, puis la première lettre.")} <strong class="num">${t('{0} sur {1}', pl(faits.length, 'chantier trouvé', 'chantiers trouvés'), C.chantiers.length)}</strong></p>
         ${jeu ? `<p class="ensemble"><strong class="num">${nf(jeu.trouves)}</strong> ${t(jeu.trouves > 1 ? 'chantiers trouvés par tout Concordia' : 'chantier trouvé par tout Concordia')}${Object.keys(jeu.complets || {}).map(n => ` · ${t('Antenne {0}', esc(n))} : ${pl(jeu.complets[n], 'grille complète', 'grilles complètes')}`).join('')}</p>` : ''}

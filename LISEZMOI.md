@@ -50,7 +50,7 @@ Dans le dépôt : **Settings > Pages > Deploy from a branch**, branche `main`, d
   débloque des badges (3, 5 et 10 mois).
   `saison` : pour les grands rendez-vous (AG, RMC), une fois par saison, et chaque année de participation rapporte
   ses points. Vide : le défi ne se fait qu'une fois (défis de fête datés, « devenir référent·e »).
-- **Événements** (onglet créé tout seul) : `titre`, `date`, `antenne` (vide = national), `lien`, `titre_en`. Les
+- **Événements** (onglet créé tout seul) : `titre`, `date`, `antenne` (vide = national), `lien`, `titre_en`, `message` et `message_en` (un mot affiché sous l'événement et repris dans l'e-mail de rappel). Les
   événements des trois prochains mois s'affichent sur le site. Pour les rappels par e-mail (une semaine avant, aux
   personnes qui ont coché la case dans leur profil), lancer une fois la fonction `activerRappels` dans Apps Script.
 - **Réglages > mur_photo** : la photo révélée derrière le mur (`mur.jpg`, à déposer dans `docs/`, ou une adresse
