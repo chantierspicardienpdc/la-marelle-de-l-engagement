@@ -1,8 +1,8 @@
-/* La marelle de l'engagement : version anglaise des textes du site et des messages du serveur.
+/* Carnet de route : version anglaise des textes du site et des messages du serveur.
    La clé est le texte français tel qu'il est écrit dans app.js ou Code.gs ; {0}, {1}… sont remplacés à l'affichage. */
 window.HF_EN = {
- "La marelle de l'engagement · Concordia": "La marelle de l'engagement · Concordia",
- "Le carnet des bénévoles": "The volunteers' logbook",
+ "Carnet de route · Concordia": "Carnet de route · Concordia",
+ "Sur les traces de l'engagement": "On the trail of commitment",
  "Un projet de l'association Concordia.": "A project by the Concordia association.",
  "Tes données": "Your data",
  "Ton adresse e-mail sert uniquement à créer ton carnet et à retrouver ton mot de passe. Ton mot de passe n'est jamais enregistré en clair. Ton pseudo, ton antenne, tes points et tes favoris sont visibles des autres bénévoles seulement si tu l'acceptes dans ton profil. Tes photos servent de preuve aux référent·es ; Concordia ne les réutilise que si tu coches la case à l'envoi. Pour faire supprimer ton compte ou une photo, écris à ton antenne.": "Your e-mail address is only used to create your logbook and to recover your password. Your password is never stored in plain text. Your username, branch, points and favourites are visible to other volunteers only if you agree to it in your profile. Your photos serve as proof for the lead volunteers; Concordia only reuses them if you tick the box when you send them. To have your account or a photo deleted, write to your branch.",
