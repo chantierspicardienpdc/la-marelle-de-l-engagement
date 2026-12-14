@@ -1,4 +1,4 @@
-/* La marelle de l'engagement (Concordia) : le site. Il parle au Google Sheet par l'adresse indiquée dans config.js.
+/* Carnet de route : sur les traces de l'engagement (Concordia) : le site. Il parle au Google Sheet par l'adresse indiquée dans config.js.
    Tous les textes passent par t() : en anglais, ils sont remplacés par ceux du fichier en.js. */
 (function () {
 'use strict';
@@ -36,9 +36,9 @@ const DRAPEAUX = {
 // Textes de la page elle-même (en-tête, pied de page), hors des vues.
 function statique() {
   document.documentElement.lang = LANG;
-  document.title = t("La marelle de l'engagement · Concordia");
+  document.title = t('Carnet de route · Concordia');
   const pose = (sel, texte) => { const el = $(sel); if (el) el.textContent = texte; };
-  pose('#sous-titre', t('Le carnet des bénévoles'));
+  pose('#sous-titre', t("Sur les traces de l'engagement"));
   pose('#pied', t("Un projet de l'association Concordia."));
   pose('#donnees-titre', t('Tes données'));
   pose('#donnees-texte', t("Ton adresse e-mail sert uniquement à créer ton carnet et à retrouver ton mot de passe. Ton mot de passe n'est jamais enregistré en clair. Ton pseudo, ton antenne, tes points et tes favoris sont visibles des autres bénévoles seulement si tu l'acceptes dans ton profil. Tes photos servent de preuve aux référent·es ; Concordia ne les réutilise que si tu coches la case à l'envoi. Pour faire supprimer ton compte ou une photo, écris à ton antenne."));

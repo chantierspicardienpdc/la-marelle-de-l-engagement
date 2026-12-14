@@ -1,5 +1,5 @@
 /**
- * La marelle de l'engagement (Concordia) : le serveur, dans Google Apps Script.
+ * Carnet de route : sur les traces de l'engagement (Concordia) : le serveur, dans Google Apps Script.
  * Les données vivent dans ce Google Sheet, les photos dans Google Drive.
  * Première fois : exécuter la fonction « installer », puis Déployer > Nouveau déploiement > Application Web.
  */
@@ -57,7 +57,7 @@ let LANGUE = 'fr';                 // langue du site qui pose la demande : « fr
 
 /* ================= Points d'entrée ================= */
 
-function doGet() { return sortie({ ok: true, service: "La marelle de l'engagement" }); }
+function doGet() { return sortie({ ok: true, service: "Carnet de route" }); }
 
 function doPost(e) {
   _entetes = {}; _lus = {}; DOMAINES = null; LANGUE = 'fr';
@@ -113,13 +113,13 @@ const API = {
     cache.put('code:' + email, code, 900);
     cache.remove('ess:' + email);
     MailApp.sendEmail(LANGUE === 'en' ? {
-      to: email, name: "La marelle de l'engagement (Concordia)",
-      subject: code + " : your code for La marelle de l'engagement",
+      to: email, name: "Carnet de route (Concordia)",
+      subject: code + " : your code for Carnet de route",
       body: 'Hello,\n\nYour sign-in code: ' + code + '\nIt is valid for 15 minutes.\n\n' +
         'If you did not ask for it, just ignore this message.\n\nThe Concordia team'
     } : {
-      to: email, name: "La marelle de l'engagement (Concordia)",
-      subject: code + " : ton code pour La marelle de l'engagement",
+      to: email, name: "Carnet de route (Concordia)",
+      subject: code + " : ton code pour Carnet de route",
       body: 'Bonjour,\n\nTon code de connexion : ' + code + '\nIl est valable 15 minutes.\n\n' +
         "Si tu n'as rien demandé, ignore ce message.\n\nL'équipe Concordia"
     });
@@ -859,7 +859,7 @@ function envoyerRappels() {
     const quand = Utilities.formatDate(new Date(e.date + 'T12:00:00'), FUSEAU, 'dd/MM/yyyy');
     pour.forEach(function (x) {
       MailApp.sendEmail({
-        to: S(x.email), name: "La marelle de l'engagement (Concordia)",
+        to: S(x.email), name: "Carnet de route (Concordia)",
         subject: 'Bientôt : ' + e.titre + ' (' + quand + ')',
         body: 'Bonjour ' + S(x.pseudo) + ',\n\n' + e.titre + ', c\'est le ' + quand + (e.antenne ? ", dans l'antenne " + e.antenne : '') + '.\n' +
           (e.message ? '\n' + e.message + '\n\n' : '') +

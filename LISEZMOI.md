@@ -1,4 +1,6 @@
-# La marelle de l'engagement
+# Carnet de route : sur les traces de l'engagement
+
+(Anciennement « La marelle de l'engagement » : l'adresse du site et le nom du dépôt restent inchangés.)
 
 Le carnet des bénévoles : chacun·e déclare ses actions (avec une photo si possible), un·e référent·e valide, les points
 s'additionnent. On crée son carnet avec son e-mail (vérifié une fois par un code), puis on se connecte avec son e-mail ou son pseudo et un

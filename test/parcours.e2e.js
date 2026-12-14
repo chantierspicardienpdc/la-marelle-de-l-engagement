@@ -203,7 +203,7 @@ assert(/Quête de décembre/.test(await s.locator('.quete .q-nom').innerText()))
     assert.strictEqual(await s.evaluate(() => document.documentElement.lang), 'en');
     assert.deepStrictEqual(await s.locator('#tabs a').allInnerTexts(), ['Challenges', 'Paths', 'Games', 'Photos', 'Profile', 'Together']);
     assert(/Organise a crêpe sale/.test(await s.locator('[data-act="open"][data-v="crepes"]').innerText()) && /Validated on \d+ \w+ \d{4}/.test(await s.locator('[data-act="open"][data-v="crepes"]').innerText()));
-    assert.strictEqual(await s.locator('.level h2').first().innerText(), 'Easy & Fun'); assert(/The volunteers' logbook/.test(await s.locator('.brand').innerText()));
+    assert.strictEqual(await s.locator('.level h2').first().innerText(), 'Easy & Fun'); assert(/On the trail of commitment/.test(await s.locator('.brand').innerText()));
     assert(/3 points/.test(await s.locator('.progress').innerText()) && /validated achievements out of 66/.test(await s.locator('.progress').innerText()));
     assert(await s.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'pas de débordement au téléphone en anglais');
     await s.evaluate(() => window.scrollTo(0, 0)); await s.waitForTimeout(3800); await shot(s, '12-anglais');
