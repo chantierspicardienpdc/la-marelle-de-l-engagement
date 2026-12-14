@@ -176,7 +176,7 @@ function inviterProfilPublic() {
   garde.set('hf_vu_profil', '1');
   const d = $('#sheet');
   d.innerHTML = `<div class="sheet"><div class="head"><div><div class="lvl">${t('Ton profil')}</div><h3 id="sheet-title">${t('Partage tes meilleurs moments')}</h3></div><button type="button" class="x" data-act="close" aria-label="${t('Fermer')}">×</button></div>
-    <p>${t("Ton profil est privé pour l'instant. Mets-le en public pour partager tes meilleurs moments : les autres bénévoles verront ton pseudo, ton antenne, tes points et tes hauts faits favoris.")}</p>
+    <p>${t("Ton profil est privé pour l'instant. Mets-le en public pour partager tes meilleurs moments : les autres bénévoles verront ton pseudo, ton antenne, tes points et tes actions favorites.")}</p>
     <p class="small muted">${t('Tu pourras changer d\'avis à tout moment dans ton profil.')}</p>
     <div class="acts"><button type="button" class="btn pri" data-act="profil-public">${t('Rendre mon profil public')}</button><button type="button" class="btn" data-act="close">${t('Plus tard')}</button></div></div>`;
   if (!d.open) d.showModal();
@@ -246,15 +246,15 @@ function pisteChantiers() {
 function mesBadges() {
   const ok = mesValides(), s = serie(), tour = antennesVues().length, piste = pisteChantiers(), b = bingo();
   const liste = [
-    { nom: t('Premier pas'), quoi: t('Valider un premier haut fait'), n: ok.length, sur: 1 },
-    { nom: t("Preuve à l'appui"), quoi: t('Valider un haut fait avec une photo'), n: ok.filter(id => E.miens[id].photo).length, sur: 1 },
+    { nom: t('Premier pas'), quoi: t('Valider une première action'), n: ok.length, sur: 1 },
+    { nom: t("Preuve à l'appui"), quoi: t('Valider une action avec une photo'), n: ok.filter(id => E.miens[id].photo).length, sur: 1 },
     { nom: t('Les trois cases'), quoi: t('Valider un défi de chaque niveau'), n: new Set(ok.map(id => A[id].niveau)).size, sur: 3 },
     { nom: t('Touche-à-tout'), quoi: t('Valider des défis dans cinq parcours différents'), n: C.parcours.filter(p => p.etapes.some(id => ok.includes(id))).length, sur: 5 },
     { nom: t('Quête accomplie'), quoi: t('Valider une quête du mois'), n: ok.filter(id => E.miens[id].quete).length, sur: 1 },
-    { nom: t('Régularité'), quoi: t("Trois mois d'affilée avec au moins un haut fait"), n: s.record, sur: 3 },
-    { nom: t('Au long cours'), quoi: t("Six mois d'affilée avec au moins un haut fait"), n: s.record, sur: 6 },
+    { nom: t('Régularité'), quoi: t("Trois mois d'affilée avec au moins une action"), n: s.record, sur: 3 },
+    { nom: t('Au long cours'), quoi: t("Six mois d'affilée avec au moins une action"), n: s.record, sur: 6 },
     { nom: t('En binôme'), quoi: t('Valider un défi réalisé à deux, confirmé par ton binôme'), n: E.binomes, sur: 1 },
-    { nom: t('Passage de relais'), quoi: t('Faire découvrir le carnet à une personne qui valide son premier haut fait'), n: E.filleuls, sur: 1 },
+    { nom: t('Passage de relais'), quoi: t('Faire découvrir le carnet à une personne qui valide sa première action'), n: E.filleuls, sur: 1 },
     { nom: t('Photo du mois'), quoi: t("Avoir la photo la plus applaudie d'un mois"), n: E.photosDuMois, sur: 1 },
     { nom: t('En voyage'), quoi: t('Réaliser des défis dans trois antennes'), n: tour, sur: 3 },
     { nom: t('Grand tour'), quoi: t('Réaliser des défis dans cinq antennes'), n: tour, sur: 5 },
@@ -266,7 +266,7 @@ function mesBadges() {
   if (C.grille) liste.push({ nom: t('Bingo !'), quoi: t('Compléter une ligne de la grille de saison'), n: b.lignes.length, sur: 1 },
     { nom: t('Carton plein'), quoi: t('Compléter toute la grille de saison'), n: b.faits, sur: 9 });
   if (C.chantiers.length) liste.push({ nom: t('Sur la piste des chantiers'), quoi: t("Retrouver tous les chantiers d'une antenne"), n: piste.n, sur: piste.sur });
-  if (E.parraine) liste.push({ nom: t('Bienvenue à bord'), quoi: t('Valider ton premier haut fait après avoir été accueilli·e par un·e bénévole'), n: 1, sur: 1 });
+  if (E.parraine) liste.push({ nom: t('Bienvenue à bord'), quoi: t('Valider ta première action après avoir été accueilli·e par un·e bénévole'), n: 1, sur: 1 });
   return liste.map(x => Object.assign(x, { n: Math.min(x.n, x.sur), ok: x.n >= x.sur }))
     .concat(C.parcours.filter(p => avancement(p).fini).map(p => ({ nom: p.nom, quoi: t('Parcours terminé'), ok: true, n: 1, sur: 1 })));
 }
@@ -423,7 +423,7 @@ const VIEWS = {
         <div class="big num">${p} <small>${t(p > 1 ? 'points' : 'point')}</small></div>
         <div><div class="palier">${esc(C.paliers[i].nom)}</div>
         <div class="bar" role="img" aria-label="${t('Progression vers le palier suivant : {0} %', pct)}"><i style="width:${pct}%"></i></div>
-        <div class="small">${next ? t('Encore {0} avant « {1} »', pl(next.seuil - p, 'point'), esc(next.nom)) : t('Dernier palier atteint')} · ${t('{0} sur {1}', pl(count('ok'), 'haut fait validé', 'hauts faits validés'), C.actions.length)}${count('pending') ? ' · ' + t('{0} en attente', count('pending')) : ''}${serie().enCours > 1 ? ' · ' + t('série de {0} mois', serie().enCours) : ''}</div></div>
+        <div class="small">${next ? t('Encore {0} avant « {1} »', pl(next.seuil - p, 'point'), esc(next.nom)) : t('Dernier palier atteint')} · ${t('{0} sur {1}', pl(count('ok'), 'action validée', 'actions validées'), C.actions.length)}${count('pending') ? ' · ' + t('{0} en attente', count('pending')) : ''}${serie().enCours > 1 ? ' · ' + t('série de {0} mois', serie().enCours) : ''}</div></div>
       </section>`;
     }
     html += blocInvitations() + blocQuetes() + blocEvenements();
@@ -506,7 +506,7 @@ const VIEWS = {
     const favs = moi.favoris.filter(id => statusOf(id) === 'ok' && A[id]);
     const slots = [0, 1, 2].map(k => {
       const id = favs[k];
-      if (!id) return `<div class="fav empty">${t('Emplacement libre.<br>Épingle un haut fait validé depuis la liste ci-dessous.')}</div>`;
+      if (!id) return `<div class="fav empty">${t('Emplacement libre.<br>Épingle une action validée depuis la liste ci-dessous.')}</div>`;
       return `<article class="fav l${A[id].niveau}">${stamp(id)}<p class="t">${esc(A[id].titre)}</p><p class="small muted">${esc(E.miens[id].note)}</p><button type="button" class="link small" data-act="fav" data-v="${esc(id)}">${t('Retirer des favoris')}</button></article>`;
     }).join('');
     return `
@@ -519,7 +519,7 @@ const VIEWS = {
       <ol class="ladder">${C.paliers.map((x, k) => `<li class="${k <= i ? 'on' : ''} ${k === i ? 'cur' : ''}"><b class="num">${x.seuil}</b>${esc(x.nom)}</li>`).join('')}</ol>
     </section>
     <section class="section"><h3>${t('Mes badges')}</h3>
-      <p class="small muted">${s.enCours ? t("Série en cours : {0} d'affilée avec au moins un haut fait", pl(s.enCours, 'mois', 'mois')) + (s.record > s.enCours ? ' ' + t('(record : {0})', s.record) : '') + '.' + (s.ceMois ? '' : ' ' + t('Déclare un défi ce mois-ci pour la prolonger.')) : t('Un haut fait validé chaque mois fait grandir ta série.')}</p>
+      <p class="small muted">${s.enCours ? t("Série en cours : {0} d'affilée avec au moins une action", pl(s.enCours, 'mois', 'mois')) + (s.record > s.enCours ? ' ' + t('(record : {0})', s.record) : '') + '.' + (s.ceMois ? '' : ' ' + t('Déclare un défi ce mois-ci pour la prolonger.')) : t('Une action validée chaque mois fait grandir ta série.')}</p>
       <ul class="badges">${badges.map(x => `<li class="${x.ok ? 'ok' : ''}"><b>${esc(x.nom)}</b><span>${esc(x.quoi)}</span>${x.ok ? '' : `<span class="num">${x.n} / ${x.sur}</span>`}</li>`).join('')}</ul>
     </section>
     <section class="section"><h3>${t('Mon tour de France des antennes')}</h3>
@@ -527,8 +527,8 @@ const VIEWS = {
       <div class="tour">${carte(C.antennes.map((a, k) => ({ lat: a.lat, lon: a.lon, n: k + 1, cls: vues.includes(a.antenne) ? 'ok' : '', titre: a.antenne })), t('Carte de France des antennes visitées'))}
       <ol class="escales">${C.antennes.map(a => `<li class="${vues.includes(a.antenne) ? 'ok' : ''}">${esc(a.antenne)}${vues.includes(a.antenne) ? ` <span class="sr">(${t('visitée')})</span>` : ''}</li>`).join('')}</ol></div>
     </section>
-    <section class="section"><h3>${t('Mes hauts faits favoris')}</h3><div class="favs">${slots}</div></section>
-    <section class="section"><h3>${t('Tous mes hauts faits validés')}</h3>
+    <section class="section"><h3>${t('Mes actions favorites')}</h3><div class="favs">${slots}</div></section>
+    <section class="section"><h3>${t('Toutes mes actions validées')}</h3>
       ${done.length ? `<div class="rows">${done.map(id => { const a = A[id], m = E.miens[id], on = favs.includes(id);
         return `<div class="row l${a.niveau}"><span><span class="t">${esc(a.titre)}</span><span class="hint">${fmtLong(m.date)} · ${pl(m.points, 'point')} · <button type="button" class="link" data-act="fav" data-v="${esc(id)}">${on ? t('Retirer des favoris') : t('Épingler en favori')}</button></span></span>${stamp(id)}</div>`; }).join('')}</div>`
         : `<p class="muted">${t('Rien pour l\'instant. Va voir les <a href="#defis">défis</a> !')}</p>`}
@@ -541,7 +541,7 @@ const VIEWS = {
       <form id="f-profil" class="section" style="max-width:480px">
         <div class="field"><label for="p-pseudo">${t('Pseudo')}</label><input type="text" id="p-pseudo" required minlength="2" maxlength="24" value="${esc(moi.pseudo)}"></div>
         <div class="field"><label for="p-antenne">${t('Antenne')}</label><select id="p-antenne" required>${optionsAntennes(moi.antenne)}</select></div>
-        <label class="check" for="p-visible"><input type="checkbox" id="p-visible" ${moi.visible ? 'checked' : ''}><span>${t('<strong>Profil visible par les autres bénévoles</strong><br><span class="muted">Décoché, seul·es toi et les référent·es voient tes hauts faits.</span>')}</span></label>
+        <label class="check" for="p-visible"><input type="checkbox" id="p-visible" ${moi.visible ? 'checked' : ''}><span>${t('<strong>Profil visible par les autres bénévoles</strong><br><span class="muted">Décoché, seul·es toi et les référent·es voient tes actions.</span>')}</span></label>
         <label class="check" for="p-rappels"><input type="checkbox" id="p-rappels" ${moi.rappels ? 'checked' : ''}><span>${t("<strong>Me prévenir par e-mail</strong><br><span class=\"muted\">Un message une semaine avant les événements de mon antenne et les événements nationaux.</span>")}</span></label>
         ${moi.photo && !moi.visible ? `<p class="small muted">${t('Ta photo de profil ne se voit que si ton profil est visible.')}</p>` : ''}
         <div class="acts"><button type="submit" class="btn pri">${t('Enregistrer')}</button><button type="button" class="btn" data-act="logout">${t('Me déconnecter')}</button></div>
@@ -560,8 +560,8 @@ const VIEWS = {
     return `<div class="section"><h2>${t('Tout Concordia')}</h2><p class="lead">${t("Les points de chacun·e s'additionnent dans un compteur national, qui repart de zéro à chaque saison.")}</p></div>
     <div class="tiles">
       <div class="tile"><div class="v num">${nf(c.points)}</div><div class="k">${t(c.points > 1 ? 'points gagnés ensemble cette saison' : 'point gagné ensemble cette saison')}</div></div>
-      <div class="tile"><div class="v num">${nf(c.hautsFaits)}</div><div class="k">${t(c.hautsFaits > 1 ? 'hauts faits validés' : 'haut fait validé')}</div></div>
-      <div class="tile"><div class="v num">${nf(c.actifs)}</div><div class="k">${t(c.actifs > 1 ? 'bénévoles avec au moins un haut fait' : 'bénévole avec au moins un haut fait')}</div></div>
+      <div class="tile"><div class="v num">${nf(c.hautsFaits)}</div><div class="k">${t(c.hautsFaits > 1 ? 'actions validées' : 'action validée')}</div></div>
+      <div class="tile"><div class="v num">${nf(c.actifs)}</div><div class="k">${t(c.actifs > 1 ? 'bénévoles avec au moins une action' : 'bénévole avec au moins une action')}</div></div>
     </div>
     ${obj.points ? `<section class="goal"><h3>${esc(C.mur.titre)}</h3>
       <p class="small muted">${C.saison.nom ? t('Saison {0}', esc(C.saison.nom)) + ' · ' : ''}${t('Chaque point gagné fait tomber un peu du mur. Ensemble, toutes antennes confondues.')}</p>
@@ -572,7 +572,7 @@ const VIEWS = {
     <p><a class="btn" href="#photos">${t('Voir la photothèque et la photo du mois')}</a></p>
     <section class="section"><h3>${t('Dernières nouvelles')}</h3>
       ${(c.fil || []).length ? `<ol class="fil">${c.fil.map(f => { const niv = (A[f.action] || {}).niveau || 1;
-        return `<li class="l${niv}"><span class="dot" aria-hidden="true">${niv}</span><span><strong>${f.pseudo ? esc(f.pseudo) : t('Un·e bénévole')}${f.avec ? ' ' + t('avec {0}', esc(f.avec)) : ''}</strong> <span class="muted">· ${esc(f.antenne)} · ${fmt(f.date)}</span><br>${esc(titreDe(f))}${f.quete ? ` <span class="pill yes">${esc(f.quete)}</span>` : ''}</span></li>`; }).join('')}</ol>` : `<p class="muted">${t("Rien pour l'instant : le premier haut fait validé apparaîtra ici.")}</p>`}
+        return `<li class="l${niv}"><span class="dot" aria-hidden="true">${niv}</span><span><strong>${f.pseudo ? esc(f.pseudo) : t('Un·e bénévole')}${f.avec ? ' ' + t('avec {0}', esc(f.avec)) : ''}</strong> <span class="muted">· ${esc(f.antenne)} · ${fmt(f.date)}</span><br>${esc(titreDe(f))}${f.quete ? ` <span class="pill yes">${esc(f.quete)}</span>` : ''}</span></li>`; }).join('')}</ol>` : `<p class="muted">${t("Rien pour l'instant : la première action validée apparaîtra ici.")}</p>`}
     </section>
     <section class="section"><h3>${t('Chaque antenne fait tomber sa part du mur')}</h3>
       ${aSoutenir.length ? `<p class="tip appel">${t('Pas encore de brique tombée du côté de {0}. Allons aider les camarades à trouver leur paix : un défi réalisé chez elles et eux, ou en binôme avec l\'un·e des leurs, compte aussi pour leur antenne.', `<strong>${esc(enListe(aSoutenir))}</strong>`)}</p>` : ''}
@@ -581,7 +581,7 @@ const VIEWS = {
     </section>
     <section class="section"><h3>${t('Les bénévoles')}</h3>
       ${c.benevoles.length ? `<div class="people">${c.benevoles.map(b => { const fav = b.favoris.filter(id => A[id]);
-        return `<article class="person"><button type="button" class="link voir" data-act="fiche" data-v="${esc(b.pseudo)}">${t('Voir le profil')}</button>${b.photo ? `${portraitDe(b.photo, b.pseudo, 'mini')}${estReferent() ? `<button type="button" class="link small" data-act="portrait-retirer" data-v="${esc(b.pseudo)}">${t('Retirer cette photo')}</button>` : ''}` : ''}<h3>${esc(b.pseudo)}</h3><p class="small muted">${t('Antenne {0}', esc(b.antenne))}</p><p class="small"><strong class="num">${pl(b.points, 'point')}</strong> · ${esc(C.paliers[palier(b.points)].nom)}</p>${fav.length ? `<ul>${fav.map(id => `<li>${esc(A[id].titre)}</li>`).join('')}</ul>` : ''}</article>`; }).join('')}</div>` : `<p class="muted">${t("Personne n'a encore de haut fait validé.")}</p>`}
+        return `<article class="person"><button type="button" class="link voir" data-act="fiche" data-v="${esc(b.pseudo)}">${t('Voir le profil')}</button>${b.photo ? `${portraitDe(b.photo, b.pseudo, 'mini')}${estReferent() ? `<button type="button" class="link small" data-act="portrait-retirer" data-v="${esc(b.pseudo)}">${t('Retirer cette photo')}</button>` : ''}` : ''}<h3>${esc(b.pseudo)}</h3><p class="small muted">${t('Antenne {0}', esc(b.antenne))}</p><p class="small"><strong class="num">${pl(b.points, 'point')}</strong> · ${esc(C.paliers[palier(b.points)].nom)}</p>${fav.length ? `<ul>${fav.map(id => `<li>${esc(A[id].titre)}</li>`).join('')}</ul>` : ''}</article>`; }).join('')}</div>` : `<p class="muted">${t("Personne n'a encore d'action validée.")}</p>`}
     </section>`;
   } },
 
@@ -591,7 +591,7 @@ const VIEWS = {
     ${E.moi.national ? `<div class="field" style="max-width:320px"><label for="v-antenne">${t('Antenne')}</label><select id="v-antenne"><option value="">${t('Toutes les antennes')}</option>${optionsAntennes(filtreFile)}</select></div>`
       : `<p class="small muted">${t("Tu vois les demandes de l'antenne {0} et les défis réalisés chez elle. L'équipe salariée valide pour toutes les antennes.", esc(E.moi.antenne))}</p>`}
     <div class="queue">${FILE.filter(x => !filtreFile || x.antenne === filtreFile || x.lieu === filtreFile).map(x => { const niv = (A[x.action] || {}).niveau || 1;
-      const bloque = x.mien ? t("C'est ta demande : un·e autre référent·e doit la valider.") : x.reserve ? t("Seule l'équipe salariée valide ce haut fait.") : '';
+      const bloque = x.mien ? t("C'est ta demande : un·e autre référent·e doit la valider.") : x.reserve ? t("Seule l'équipe salariée valide cette action.") : '';
       return `<article class="sub l${niv}">${photoBox(niv, x.image, t('Photo envoyée par {0}', x.pseudo), x.id, x.pseudo + ' · ' + titreDe(x))}<div>
         <p class="meta">${esc(x.pseudo)} · ${t('Antenne {0}', esc(x.antenne))} · ${fmtLong(x.date)}</p>
         <p class="t">${esc(titreDe(x))}</p>
@@ -642,7 +642,7 @@ function openSheet(id, encore) {
   const ou = m && m.lieu ? `<p class="small muted">${t("Réalisé dans l'antenne {0}", esc(m.lieu))}</p>` : '';
   let body;
   if (!E) {
-    body = `<p class="muted">${t('Connecte-toi pour déclarer ce haut fait et gagner {0}.', pl(a.points, 'point'))}</p><div class="acts"><button type="button" class="btn pri" data-act="go-login">${t('Me connecter')}</button></div>`;
+    body = `<p class="muted">${t('Connecte-toi pour déclarer cette action et gagner {0}.', pl(a.points, 'point'))}</p><div class="acts"><button type="button" class="btn pri" data-act="go-login">${t('Me connecter')}</button></div>`;
   } else if (st === 'ok') {
     body = `<div class="center">${stamp(id, true)}<div><p><strong>${t('Validé le {0}', fmtLong(m.date))}</strong>${m.quete ? ` · ${esc(m.quete)}` : ''}</p>${m.note ? `<p class="muted">« ${esc(m.note)} »</p>` : ''}${duo}${ou}</div></div>${maPhoto(id)}
       <div class="acts"><button type="button" class="btn pri" data-act="fav" data-v="${esc(id)}">${E.moi.favoris.includes(id) ? t('Retirer des favoris') : t('Épingler en favori sur mon profil')}</button>${rejouer ? `<button type="button" class="btn" data-act="encore" data-v="${esc(id)}">${a.rejouable === 'mois' ? t('Je l\'ai refait ce mois-ci') : a.rejouable === 'saison' ? t("Déclarer l'édition {0}", edition) : t('Le refaire dans une autre antenne')}</button>` : ''}</div>`;
@@ -678,12 +678,12 @@ function ouvrirFiche(p) {
   const d = $('#sheet'), fav = p.favoris.filter(id => A[id]);
   d.innerHTML = `<div class="sheet fiche"><div class="head"><div><div class="lvl">${t('Antenne {0}', esc(p.antenne))}${p.delegation ? ' · ' + esc(p.delegation) : ''}</div><h3 id="sheet-title">${esc(p.pseudo)}</h3></div><button type="button" class="x" data-act="close" aria-label="${t('Fermer')}">×</button></div>
     <div class="who">${portraitDe(p.photo, p.pseudo)}<div><p><strong class="num">${pl(p.points, 'point')}</strong> · ${esc(C.paliers[palier(p.points)].nom)}</p>
-      <p class="small muted">${pl(p.nombre, 'haut fait validé', 'hauts faits validés')} · ${pl(p.lieux.length, 'antenne visitée', 'antennes visitées')}${p.chantiers ? ' · ' + pl(p.chantiers, 'chantier trouvé', 'chantiers trouvés') : ''}</p>
+      <p class="small muted">${pl(p.nombre, 'action validée', 'actions validées')} · ${pl(p.lieux.length, 'antenne visitée', 'antennes visitées')}${p.chantiers ? ' · ' + pl(p.chantiers, 'chantier trouvé', 'chantiers trouvés') : ''}</p>
       ${p.inscritLe ? `<p class="small muted">${t('Dans le carnet depuis le {0}', fmtLong(p.inscritLe))}</p>` : ''}</div></div>
-    ${fav.length ? `<h4>${t('Ses hauts faits favoris')}</h4><ul>${fav.map(id => `<li>${esc(A[id].titre)}</li>`).join('')}</ul>` : ''}
+    ${fav.length ? `<h4>${t('Ses actions favorites')}</h4><ul>${fav.map(id => `<li>${esc(A[id].titre)}</li>`).join('')}</ul>` : ''}
     ${p.photos.length ? `<h4>${t('Ses photos')}</h4><div class="photos mini">${p.photos.map(g => `<figure class="photo">${photoBox((A[g.action] || {}).niveau || 1, g.image, t('Photo de {0}', p.pseudo), g.id, p.pseudo + ' · ' + titreDe(g))}</figure>`).join('')}</div>` : ''}
     ${p.lieux.length ? `<h4>${t('Son tour de France')}</h4><p class="small">${p.lieux.map(esc).join(', ')}</p>` : ''}
-    ${p.faits.length ? `<h4>${t('Ses derniers hauts faits')}</h4><ol class="fil">${p.faits.slice(0, 12).map(f => { const niv = (A[f.action] || {}).niveau || 1;
+    ${p.faits.length ? `<h4>${t('Ses dernières actions')}</h4><ol class="fil">${p.faits.slice(0, 12).map(f => { const niv = (A[f.action] || {}).niveau || 1;
       return `<li class="l${niv}"><span class="dot" aria-hidden="true">${niv}</span><span>${esc(titreDe(f))} <span class="muted">· ${fmt(f.date)}</span></span></li>`; }).join('')}</ol>` : ''}
     <div class="acts"><button type="button" class="btn" data-act="close">${t('Fermer')}</button></div></div>`;
   if (!d.open) d.showModal();

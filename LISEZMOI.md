@@ -84,13 +84,13 @@ Dans le dépôt : **Settings > Pages > Deploy from a branch**, branche `main`, d
 - **Bénévoles** : la colonne `parrain` garde qui a fait découvrir le carnet. La colonne `role` donne accès à la validation (`référent·e`) ou à tout (`salarié·e`).
   La colonne `mot_de_passe` contient une empreinte illisible, jamais le mot de passe. La vider oblige la personne à en
   choisir un nouveau par « Mot de passe oublié ».
-- **Hauts faits** : toutes les déclarations. On peut aussi valider à la main en changeant la colonne `statut`.
+- **Hauts faits** : toutes les déclarations (appelées « actions » sur le site ; l'onglet garde son ancien nom). On peut aussi valider à la main en changeant la colonne `statut`.
   `lieu` est l'antenne où le défi a été réalisé, `avec` et `avec_statut` le binôme et sa réponse. Un défi réalisé dans
   une autre antenne, ou en binôme avec quelqu'un d'une autre antenne, compte aussi pour la part de mur de celle-ci.
 - **Réglages > inscription** : `ouverte` (tout le monde peut créer son carnet) ou `liste` (seules les adresses déjà
   présentes dans l'onglet Bénévoles).
 - **Réglages > domaine_validation** : `concordia.fr` par défaut. Toute personne inscrite avec une adresse de ce domaine
-  peut valider les hauts faits des autres, sans toucher à la colonne `role`. Plusieurs domaines : les séparer par une
+  peut valider les actions des autres, sans toucher à la colonne `role`. Plusieurs domaines : les séparer par une
   virgule. Vider la valeur désactive la règle. Dans tous les cas, personne ne valide sa propre demande, et « Devenir
   bénévole référent·e » reste validé par l'équipe salariée (colonne `role`).
 - Les photos validées se rangent toutes seules dans « Validées, réutilisables » ou « Validées, preuve seulement ».

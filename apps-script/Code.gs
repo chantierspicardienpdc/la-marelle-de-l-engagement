@@ -79,7 +79,7 @@ function doPost(e) {
 }
 
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('Hauts faits').addItem('Installer ou réparer', 'installer').addToUi();
+  SpreadsheetApp.getUi().createMenu('Carnet de route').addItem('Installer ou réparer', 'installer').addToUi();
 }
 
 function sortie(obj) {
@@ -229,7 +229,7 @@ const API = {
       } else if (rejeu) {                                                // une fois par antenne : il faut dire laquelle
         if (!lieu) throw refus('Indique dans quelle antenne tu as réalisé ce défi.');
         if (deja.some(function (h) { return h.statut === STATUT.valide && S(h.lieu) === lieu; })) throw refus('Tu as déjà validé ce défi dans cette antenne.');
-      } else if (dejaValide) throw refus('Tu as déjà validé ce haut fait.');
+      } else if (dejaValide) throw refus('Tu as déjà validé cette action.');
       if (deja.some(function (h) { return h.statut === STATUT.attente; })) throw refus('Ta demande est déjà en attente.');
       const ancien = deja.find(function (h) { return h.statut === STATUT.preciser; });
       const jourJ = aujourdhui(), debut = dateDe(a.debut), fin = dateDe(a.fin);   // défi daté : une fête, un événement
@@ -285,7 +285,7 @@ const API = {
     return verrou(function () {
       const valides = lire('hautsfaits').filter(function (h) { return h.email === b.email && h.statut === STATUT.valide; })
         .map(function (h) { return S(h.action); });
-      if (liste.some(function (id) { return valides.indexOf(id) < 0; })) throw refus('Seuls tes hauts faits validés peuvent être épinglés.');
+      if (liste.some(function (id) { return valides.indexOf(id) < 0; })) throw refus('Seules tes actions validées peuvent être épinglées.');
       modifier('benevoles', b._ligne, { favoris: liste.join(', ') });
       b.favoris = liste.join(', ');
       return etatDe(b);
@@ -396,7 +396,7 @@ const API = {
       if (!h || h.statut !== STATUT.attente) throw refus("Cette demande n'est plus en attente.");
       if (h.email === b.email) throw refus('Tu ne peux pas valider ta propre demande.');
       if (!peutValider(b, h)) throw refus("Cette demande concerne une autre antenne : c'est à ses référent·es ou à l'équipe salariée de la valider.");
-      if (S(h.action) === ACTION_REFERENT && !estSalarie(b)) throw refus("Seule l'équipe salariée valide ce haut fait.");
+      if (S(h.action) === ACTION_REFERENT && !estSalarie(b)) throw refus("Seule l'équipe salariée valide cette action.");
       if (valider) {
         modifier('hautsfaits', h._ligne, { statut: STATUT.valide, decide_par: b.pseudo, decide_le: aujourdhui(), message: '' });
         if (h.photo) deplacer(S(h.photo), estOui(h.reutilisable) ? 'reutilisables' : 'preuves');
@@ -1265,7 +1265,7 @@ const TITRES_EN = {
   concert: "Organise a concert",
   santementale: "Set up volunteer actions to raise awareness of mental health (in schools, etc.)",
   statuts: "Propose a rewrite of the statutes",
-  referent: "Become a lead volunteer and validate other people's achievements"
+  referent: "Become a lead volunteer and validate other people's actions"
 };
 const LIENS_EN = {
   "Trouver mon antenne": "Find my branch", "Notre Instagram": "Our Instagram", "Adhérer à Concordia": "Join Concordia",
@@ -1365,7 +1365,7 @@ const SEMIS = {
     ["santementale", 3, "Mettre en place des actions bénévoles pour sensibiliser à la santé mentale (en école, etc.)"],
     ["statuts", 3, "Proposer une réécriture des statuts"],
     ["projetantennes", 3, "Créer un projet avec quelqu'un d'une autre antenne"],
-    [ACTION_REFERENT, 3, "Devenir bénévole référent·e et valider les hauts faits des autres"]
+    [ACTION_REFERENT, 3, "Devenir bénévole référent·e et valider les actions des autres"]
   ].map(function (a) {
     const d = DATES[a[0]] || ['', ''];
     return [a[0], a[1], a[1], a[2], 'oui', a[3] || '', a[4] || '', d[0], d[1], BINOMES[a[0]] || '', TITRES_EN[a[0]] || '', LIENS_EN[a[4]] || '', REJOUABLES[a[0]] === 'non' || DATES[a[0]] ? '' : REJOUABLES[a[0]] || 'mois'];

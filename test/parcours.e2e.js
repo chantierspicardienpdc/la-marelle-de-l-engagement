@@ -159,7 +159,7 @@ assert(/Quête de décembre/.test(await s.locator('.quete .q-nom').innerText()))
     await s.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('hf_config')).forEach(k => localStorage.removeItem(k)));
     await s.click('#tabs a:has-text("Défis")'); await s.reload(); await s.waitForSelector('.agenda'); assert(/Assemblée générale/.test(await s.locator('.agenda').innerText()) && /Événement national/.test(await s.locator('.agenda').innerText())); await shot(s, '10b-agenda');
     await i.click('#tabs a:has-text("Collectif")'); await i.reload(); await i.waitForSelector('.person img.avatar'); assert.strictEqual(await i.locator('[data-act="portrait-retirer"]').count(), 1);
-    await i.click('.person [data-act="fiche"]'); await i.waitForSelector('#sheet .fiche'); assert(/Sacha/.test(await i.locator('#sheet-title').innerText()) && /hauts? faits? validés?/.test(await i.locator('#sheet .fiche').innerText())); await shot(i, '10c-fiche'); await i.click('#sheet [data-act="close"]');
+    await i.click('.person [data-act="fiche"]'); await i.waitForSelector('#sheet .fiche'); assert(/Sacha/.test(await i.locator('#sheet-title').innerText()) && /actions? validées?/.test(await i.locator('#sheet .fiche').innerText())); await shot(i, '10c-fiche'); await i.click('#sheet [data-act="close"]');
     // 4 quater. Jeux : grille de bingo et carte des chantiers à deviner
     await s.reload(); await s.click('#tabs a:has-text("Jeux")'); await s.waitForSelector('.verrou .voile');
     assert(/Ouverture le 1er mai/.test(await s.locator('.verrou .voile').innerText())); assert.strictEqual(await s.locator('.grille button').count(), 0);   // bingo à venir : visible mais fermé
@@ -204,7 +204,7 @@ assert(/Quête de décembre/.test(await s.locator('.quete .q-nom').innerText()))
     assert.deepStrictEqual(await s.locator('#tabs a').allInnerTexts(), ['Challenges', 'Paths', 'Games', 'Photos', 'Profile', 'Together']);
     assert(/Organise a crêpe sale/.test(await s.locator('[data-act="open"][data-v="crepes"]').innerText()) && /Validated on \d+ \w+ \d{4}/.test(await s.locator('[data-act="open"][data-v="crepes"]').innerText()));
     assert.strictEqual(await s.locator('.level h2').first().innerText(), 'Easy & Fun'); assert(/On the trail of commitment/.test(await s.locator('.brand').innerText()));
-    assert(/3 points/.test(await s.locator('.progress').innerText()) && /validated achievements out of 66/.test(await s.locator('.progress').innerText()));
+    assert(/3 points/.test(await s.locator('.progress').innerText()) && /validated actions out of 66/.test(await s.locator('.progress').innerText()));
     assert(await s.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'pas de débordement au téléphone en anglais');
     await s.evaluate(() => window.scrollTo(0, 0)); await s.waitForTimeout(3800); await shot(s, '12-anglais');
     await s.click('[data-act="open"][data-v="amis"]'); assert(/Send for validation/.test(await s.locator('#sheet').innerText()) && /In which branch\?/.test(await s.locator('#sheet').innerText())); await shot(s, '12b-anglais-declaration'); await s.click('#sheet .x');
